@@ -1,6 +1,7 @@
 /* Shared RF math for the calculator site.
    Plain script: attaches window.RF in the browser, and module.exports under Node.
-   Public formulas only. Spherical Earth radius matches the existing pages (6371 km). */
+   Public formulas only. Spherical Earth radius matches the existing pages (6371 km).
+   P.618 rain paths below 5° elevation use the 8500 km effective Earth radius. */
 (function (root, factory) {
   var RF = factory();
   if (typeof module === "object" && module.exports) module.exports = RF;
@@ -9,6 +10,7 @@
   "use strict";
 
   var RE = 6371;                 /* km, mean spherical Earth, same as the existing pages */
+  var RE_RAIN = 8500;            /* km, P.618 / P.676 effective Earth radius */
   var GEO_H = 35786;             /* km, geostationary altitude used on this site */
   var MU = 398600.4418;          /* km^3/s^2 */
   var C_KM = 299792.458;         /* km/s */
@@ -17,18 +19,22 @@
   var K_DB = 10 * Math.log10(K_B); /* -228.599... dBW/K/Hz, shown as -228.6 */
   var D2R = Math.PI / 180;
   var R2D = 180 / Math.PI;
+  var OMEGA_E = 7.2921159e-5;    /* rad/s, Earth rotation */
+  var FSPL_K = 20 * Math.log10(4 * Math.PI * 1e9 / C_M); /* dB, km and MHz */
+  var HALF_POWER_DB = 10 * Math.log10(2);
 
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function db10(x) { return 10 * Math.log10(x); }
   function db20(x) { return 20 * Math.log10(x); }
+  function finite(x) { return typeof x === "number" && isFinite(x); }
 
-  /* Free-space path loss, ITU-R P.525 form used by the existing link budget:
-     L = 20 log10(d_km) + 20 log10(f_MHz) + 32.44 */
+  /* Free-space path loss from the exact speed of light:
+     L = 20 log10(d_km) + 20 log10(f_MHz) + 20 log10(4 pi * 1e9 / c). */
   function fsplDb(dKm, fMHz) {
-    return 20 * Math.log10(dKm) + 20 * Math.log10(fMHz) + 32.44;
+    return 20 * Math.log10(dKm) + 20 * Math.log10(fMHz) + FSPL_K;
   }
 
-  /* Slant range from elevation, spherical Earth. elDeg in (0, 90]. */
+  /* Slant range from elevation, spherical Earth. elDeg in [0, 90]. */
   function slantRangeKm(hKm, elDeg, re) {
     re = re == null ? RE : re;
     var e = elDeg * D2R;
@@ -36,20 +42,25 @@
     return Math.sqrt(rs * rs - Math.pow(re * Math.cos(e), 2)) - re * Math.sin(e);
   }
 
+  function azimuthFromEnu(eastComp, northComp, range) {
+    var horiz = Math.hypot(eastComp, northComp);
+    if (!(range > 0) || horiz / range < 1e-10) return null;
+    var az = Math.atan2(eastComp, northComp) * R2D;
+    if (az < 0) az += 360;
+    return az;
+  }
+
   /* GEO look angles. lat/lon/satLon in degrees, east longitude positive.
-     Returns elevation (deg), azimuth (deg from north, clockwise), range (km). */
+     Returns elevation (deg), azimuth (deg from north, clockwise, or null at zenith), range (km). */
   function geoLook(latDeg, lonDeg, satLonDeg, hKm, re) {
     re = re == null ? RE : re;
     hKm = hKm == null ? GEO_H : hKm;
     var lat = latDeg * D2R;
     var dLon = (satLonDeg - lonDeg) * D2R;
-    var cosPsi = Math.cos(lat) * Math.cos(dLon);
-    cosPsi = clamp(cosPsi, -1, 1);
+    var cosPsi = clamp(Math.cos(lat) * Math.cos(dLon), -1, 1);
     var sinPsi = Math.sqrt(Math.max(0, 1 - cosPsi * cosPsi));
     var rs = re + hKm;
     var el = Math.atan2(cosPsi - re / rs, sinPsi) * R2D;
-    /* Azimuth: atan2(sin dLon, -sin(lat) cos(dLon))? Standard:
-       az = atan2(sin(dLon), cos(lat)*something). Use ECEF. */
     var slat = Math.sin(lat), clat = Math.cos(lat);
     var slon = Math.sin(lonDeg * D2R), clon = Math.cos(lonDeg * D2R);
     var site = [re * clat * clon, re * clat * slon, re * slat];
@@ -61,9 +72,13 @@
     var up = [clat * clon, clat * slon, slat];
     function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
     var el2 = Math.asin(clamp(dot(rho, up) / range, -1, 1)) * R2D;
-    var az = Math.atan2(dot(rho, east), dot(rho, north)) * R2D;
-    if (az < 0) az += 360;
-    return { el: el2, az: az, range: range, psi: Math.acos(cosPsi) * R2D, elApprox: el };
+    return {
+      el: el2,
+      az: azimuthFromEnu(dot(rho, east), dot(rho, north), range),
+      range: range,
+      psi: Math.acos(cosPsi) * R2D,
+      elApprox: el
+    };
   }
 
   /* LEO look angles from altitude and Earth-central angle psi (deg) between
@@ -78,14 +93,39 @@
   }
 
   /* Earth-central angle (deg) that produces elevation elDeg at altitude hKm.
-     Inverse of leoLook: the station-to-subsatellite angle implied by a typed elevation. */
+     Inverse of leoLook. Elevation is used as typed; no artificial 0.01° floor. */
   function centralAngleFromEl(hKm, elDeg, re) {
     re = re == null ? RE : re;
-    var el = clamp(elDeg, 0.01, 90);
+    var el = clamp(elDeg, 0, 90);
     var d = slantRangeKm(hKm, el, re);
     var rs = re + hKm;
     var cosPsi = (re * re + rs * rs - d * d) / (2 * re * rs);
     return Math.acos(clamp(cosPsi, -1, 1)) * R2D;
+  }
+
+  /* Destination from a start latitude/longitude, bearing, and central angle.
+     Built from ECEF tangent vectors so polar arguments stay inside [-1, 1]. */
+  function destinationLatLon(latDeg, lonDeg, bearingDeg, centralDeg) {
+    var lat = latDeg * D2R, lon = lonDeg * D2R;
+    var br = bearingDeg * D2R, d = centralDeg * D2R;
+    var up = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    var east = [-Math.sin(lon), Math.cos(lon), 0];
+    var north = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
+    var dir = [
+      north[0] * Math.cos(br) + east[0] * Math.sin(br),
+      north[1] * Math.cos(br) + east[1] * Math.sin(br),
+      north[2] * Math.cos(br) + east[2] * Math.sin(br)
+    ];
+    var p = [
+      up[0] * Math.cos(d) + dir[0] * Math.sin(d),
+      up[1] * Math.cos(d) + dir[1] * Math.sin(d),
+      up[2] * Math.cos(d) + dir[2] * Math.sin(d)
+    ];
+    var n = Math.hypot(p[0], p[1], p[2]) || 1;
+    return {
+      lat: Math.asin(clamp(p[2] / n, -1, 1)) * R2D,
+      lon: Math.atan2(p[1], p[0]) * R2D
+    };
   }
 
   /* Earth-central angle of the coverage footprint for a minimum elevation. */
@@ -101,6 +141,10 @@
     return 2 * Math.PI * Math.sqrt(a * a * a / MU);
   }
 
+  function gmstRad(tSec, gmst0) {
+    return (gmst0 || 0) + OMEGA_E * tSec;
+  }
+
   /* First-order Doppler. rangeRateKmS > 0 means opening (receding) -> negative shift. */
   function dopplerHz(fHz, rangeRateKmS) {
     return -fHz * rangeRateKmS / C_KM;
@@ -110,21 +154,67 @@
     return 12 * Math.pow(delta / theta3dB, 2);
   }
 
-  /* Bessel J_n by the integral definition, same method as the existing pattern page. */
-  function besselJ(n, x) {
-    var N = 400, s = 0, i, t;
-    for (i = 0; i < N; i++) {
-      t = (i + 0.5) * Math.PI / N;
-      s += Math.cos(n * t - x * Math.sin(t));
+  function besselSeries(n, x) {
+    var half = 0.5 * x;
+    var term = 1, i;
+    for (i = 1; i <= n; i++) term *= half / i;
+    var sum = term;
+    for (i = 1; i < 80; i++) {
+      term *= -half * half / (i * (i + n));
+      sum += term;
+      if (Math.abs(term) <= 1e-18 * Math.abs(sum)) break;
     }
-    return s / N;
+    return sum;
+  }
+
+  function besselAsymp(n, x) {
+    var mu = 4 * n * n;
+    var chi = x - (2 * n + 1) * Math.PI / 4;
+    var y = 1 / (8 * x);
+    var p = 1 - (mu - 1) * (mu - 9) * y * y / 2
+      + (mu - 1) * (mu - 9) * (mu - 25) * (mu - 49) * Math.pow(y, 4) / 24
+      - (mu - 1) * (mu - 9) * (mu - 25) * (mu - 49) * (mu - 81) * (mu - 121) * Math.pow(y, 6) / 720;
+    var q = (mu - 1) * y
+      - (mu - 1) * (mu - 9) * (mu - 25) * y * y * y / 6
+      + (mu - 1) * (mu - 9) * (mu - 25) * (mu - 49) * (mu - 81) * Math.pow(y, 5) / 120;
+    return Math.sqrt(2 / (Math.PI * x)) * (p * Math.cos(chi) - q * Math.sin(chi));
+  }
+
+  /* Bessel J_n for integer n. Series for moderate arguments, Hankel form for large |x|. */
+  function besselJ(n, x) {
+    n = Math.round(n);
+    var sign = 1;
+    if (n < 0) {
+      if ((-n) % 2) sign = -1;
+      n = -n;
+    }
+    if (x < 0) {
+      if (n % 2) sign = -sign;
+      x = -x;
+    }
+    if (x === 0) return n === 0 ? sign : 0;
+    if (x < 28 + 2 * n) return sign * besselSeries(n, x);
+    return sign * besselAsymp(n, x);
   }
   function fact(n) { var f = 1, i; for (i = 2; i <= n; i++) f *= i; return f; }
+
+  function lambdaSeries(p, u) {
+    var sum = 1, term = 1, k;
+    var u2 = u * u;
+    for (k = 1; k < 24; k++) {
+      term *= -u2 / (4 * k * (k + p + 1));
+      sum += term;
+      if (Math.abs(term) < 1e-18) break;
+    }
+    return sum;
+  }
 
   /* Normalised circular-aperture field, illumination (1-r^2)^p.
      Lambda_{p+1}(u), u = pi (D/lambda) sin(theta). p = 0 is the Airy pattern. */
   function lambdaP(p, u) {
-    if (Math.abs(u) < 1e-8) return 1;
+    var au = Math.abs(u);
+    if (au < 1e-8) return 1;
+    if (au < 0.4) return lambdaSeries(p, u);
     var n = p + 1;
     return fact(n) * besselJ(n, u) / Math.pow(u / 2, n);
   }
@@ -140,9 +230,13 @@
   }
 
   function bisect(fn, a, b) {
-    var fa = fn(a), i, m, fm;
+    var fa = fn(a), fb = fn(b), i, m, fm;
+    if (!finite(fa) || !finite(fb) || fa === 0) return fa === 0 ? a : null;
+    if (fb === 0) return b;
+    if ((fa > 0) === (fb > 0)) return null;
     for (i = 0; i < 60; i++) {
       m = 0.5 * (a + b); fm = fn(m);
+      if (fm === 0) return m;
       if ((fm > 0) === (fa > 0)) { a = m; fa = fm; } else b = m;
     }
     return 0.5 * (a + b);
@@ -150,7 +244,7 @@
 
   /* Half-power u, first-null u, first sidelobe (dB) for taper order p. */
   function apertureMetrics(p) {
-    var h = bisect(function (u) { return 20 * Math.log10(Math.abs(lambdaP(p, u))) + 3.0103; }, 0.01, 8);
+    var h = bisect(function (u) { return 20 * Math.log10(Math.abs(lambdaP(p, u))) + HALF_POWER_DB; }, 0.01, 8);
     var u = 0.05, prev = lambdaP(p, u), n1 = null, pk = 0, v;
     for (u = 0.05; u < 40; u += 0.01) {
       v = lambdaP(p, u);
@@ -158,19 +252,27 @@
       if (n1 !== null && Math.abs(v) > pk) pk = Math.abs(v);
       prev = v;
     }
-    var n1u = bisect(function (x) { return lambdaP(p, x); }, n1 - 0.03, n1 + 0.03);
-    return { hU: h, n1: n1u, sll: 20 * Math.log10(pk) };
+    var n1u = n1 == null ? null : bisect(function (x) { return lambdaP(p, x); }, n1 - 0.03, n1 + 0.03);
+    return { hU: h, n1: n1u, sll: pk > 0 ? 20 * Math.log10(pk) : null };
   }
 
-  /* HPBW in radians from the half-power u. For electrically large apertures
-     theta ≈ 2 hU / (pi D/lambda) when the angle is small; the asin form is exact
-     for the pattern variable. */
-  function apertureHpbwRad(p, D, fGHz) {
+  function apertureAngleFromU(u, D, fGHz) {
+    if (u == null) return null;
     var lam = C_M / (fGHz * 1e9);
+    var s = u / (Math.PI * D / lam);
+    if (!(s < 1)) return null;
+    return Math.asin(s);
+  }
+
+  /* HPBW in radians from the half-power u. Returns null when the forward
+     hemisphere never falls to half power. */
+  function apertureHpbwRad(p, D, fGHz) {
     var m = apertureMetrics(p);
-    var s = m.hU / (Math.PI * D / lam);
-    if (s >= 1) return Math.PI;
-    return 2 * Math.asin(s);
+    var half = apertureAngleFromU(m.hU, D, fGHz);
+    return half == null ? null : 2 * half;
+  }
+  function apertureNullRad(p, D, fGHz) {
+    return apertureAngleFromU(apertureMetrics(p).n1, D, fGHz);
   }
 
   /* True circular-aperture pointing loss (dB, positive) at offset deltaDeg. */
@@ -189,11 +291,57 @@
     return 0.886 / (N * dOverLam);
   }
 
+  function firstCrossing(fn, start, end, step) {
+    var prev = start, fprev = fn(start), th, f, root;
+    if (!finite(fprev)) return null;
+    if (fprev === 0) return start;
+    var dir = end >= start ? 1 : -1;
+    var h = Math.abs(step) * dir;
+    for (th = start + h; dir > 0 ? th <= end + 1e-12 : th >= end - 1e-12; th += h) {
+      if (dir > 0 && th > end) th = end;
+      if (dir < 0 && th < end) th = end;
+      f = fn(th);
+      if (!finite(f)) return null;
+      if (f === 0) return th;
+      if (fprev * f < 0) {
+        root = bisect(fn, prev, th);
+        return root;
+      }
+      prev = th;
+      fprev = f;
+      if (th === end) break;
+    }
+    return null;
+  }
+
+  /* Half-power crossings of a sampled pattern. sampleDb(angle) returns field dB.
+     Searches outward from the peak and requires a real sign change. */
+  function halfPowerWidth(sampleDb, peakDeg, loDeg, hiDeg, stepDeg) {
+    stepDeg = stepDeg || 0.05;
+    var peak = sampleDb(peakDeg);
+    if (!finite(peak)) return { lo: null, hi: null, width: null, complete: false };
+    function f(th) { return sampleDb(th) - (peak - HALF_POWER_DB); }
+    var lo = firstCrossing(f, peakDeg, loDeg, stepDeg);
+    var hi = firstCrossing(f, peakDeg, hiDeg, stepDeg);
+    var complete = lo != null && hi != null;
+    return {
+      lo: lo,
+      hi: hi,
+      width: complete ? hi - lo : null,
+      complete: complete
+    };
+  }
+
+  function ulaHalfPower(N, dOverLam, scanDeg) {
+    return halfPowerWidth(function (th) {
+      return 20 * Math.log10(Math.max(Math.abs(ulaFactor(N, dOverLam, th, scanDeg)), 1e-12));
+    }, scanDeg, -90, 90, 0.02);
+  }
+
   /* Rectangular planar array, separable uniform illumination.
      nx, ny elements; dx, dy spacing in wavelengths.
-     Scan: azimuth az0 and elevation-from-broadside? Use direction cosines.
      theta = polar angle from array normal (broadside), phi = azimuth in the array plane.
-     Returns normalised |AF| . */
+     Returns the signed field factor. Callers that need magnitude take the absolute value. */
   function planarArrayFactor(nx, ny, dx, dy, thetaDeg, phiDeg, theta0Deg, phi0Deg) {
     var th = thetaDeg * D2R, ph = phiDeg * D2R;
     var th0 = theta0Deg * D2R, ph0 = phi0Deg * D2R;
@@ -208,14 +356,38 @@
     return af1(nx, dx, u) * af1(ny, dy, v);
   }
 
+  /* Scan-plane sample. Negative angles use azimuth phi0 + 180°. */
+  function planarScanFactor(nx, ny, dx, dy, signedDeg, scanDeg, phi0Deg) {
+    var phi = signedDeg < 0 ? phi0Deg + 180 : phi0Deg;
+    return planarArrayFactor(nx, ny, dx, dy, Math.abs(signedDeg), phi, scanDeg, phi0Deg);
+  }
+
+  function planarScanHalfPower(nx, ny, dx, dy, scanDeg, phi0Deg, q) {
+    q = q == null ? 0 : q;
+    return halfPowerWidth(function (ang) {
+      var af = planarScanFactor(nx, ny, dx, dy, ang, scanDeg, phi0Deg);
+      var elem = Math.cos(ang * D2R);
+      var db = 20 * Math.log10(Math.max(Math.abs(af), 1e-12));
+      if (elem > 0) db += q * 20 * Math.log10(elem);
+      else db = -300;
+      return db;
+    }, scanDeg, -90, 90, 0.02);
+  }
+
   /* Scan loss of a planar array, dB (positive loss):
-     projected-aperture cos(theta0) plus a cos^q element factor. */
+     projected-aperture cos(theta0) plus a cos^q element factor.
+     Returns Infinity at 90°, where the ideal model diverges. */
   function planarScanLossDb(theta0Deg, q) {
     var c = Math.cos(theta0Deg * D2R);
-    if (c <= 1e-6) return 99;
+    if (c <= 0) return Infinity;
     var proj = -10 * Math.log10(c);          /* directivity ~ projected aperture */
     var elem = -20 * (q == null ? 1 : q) * Math.log10(c);
     return proj + elem;
+  }
+
+  function gratingLobeVisible(dOverLam, scanDeg) {
+    var limit = 1 / (1 + Math.abs(Math.sin(scanDeg * D2R)));
+    return dOverLam >= limit;
   }
 
   /* ITU-R P.838-3 coefficients. pol: "h", "v", or "c" (circular, tau = 45 deg). */
@@ -246,7 +418,8 @@
     return { k: k, alpha: alpha, kH: kH, kV: kV, aH: aH, aV: aV };
   }
   function specificRainDbPerKm(fGHz, rainRate, elDeg, pol) {
-    if (rainRate <= 0) return 0;
+    if (!(rainRate > 0)) return rainRate === 0 ? 0 : NaN;
+    if (!(fGHz >= 1 && fGHz <= 1000)) return NaN;
     var c = rainCoeffs(fGHz, elDeg, pol || "c");
     return c.k * Math.pow(rainRate, c.alpha);
   }
@@ -260,25 +433,27 @@
   }
 
   /* ITU-R P.618 rain attenuation exceeded for p percent of an average year.
-     opts: fGHz, elDeg, rainRate001 (mm/h), stationHeightKm, latDeg, pol, percent.
-     Returns attenuation in dB. Approximate implementation of the published procedure. */
+     opts: fGHz, elDeg, rainRate001 (mm/h), stationHeightKm, latDeg, pol, percent,
+     optional rainHeightKm. Returns attenuation in dB. */
   function rainAttenP618(opts) {
     var f = opts.fGHz;
     var el = opts.elDeg;
     var R = opts.rainRate001;
-    var hs = opts.stationHeightKm || 0;
-    var lat = opts.latDeg || 0;
+    var hs = opts.stationHeightKm == null ? 0 : opts.stationHeightKm;
+    var lat = opts.latDeg == null ? 0 : opts.latDeg;
     var p = opts.percent == null ? 0.01 : opts.percent;
     var pol = opts.pol || "c";
-    if (!(f > 0) || !(R > 0) || !(el > 0) || el > 90) return NaN;
-    var hR = rainHeightKm(lat);
+    if (R === 0) return 0;
+    if (!(R > 0) || !(f >= 1 && f <= 55) || !(el > 0) || el > 90) return NaN;
+    if (!(p >= 0.001 && p <= 5)) return NaN;
+    var hR = finite(opts.rainHeightKm) ? opts.rainHeightKm : rainHeightKm(lat);
     if (hR <= hs) return 0;
     var th = el * D2R;
     var Ls;
     if (el >= 5) Ls = (hR - hs) / Math.sin(th);
     else {
       var dH = hR - hs;
-      Ls = 2 * dH / (Math.sqrt(Math.sin(th) * Math.sin(th) + 2 * dH / RE) + Math.sin(th));
+      Ls = 2 * dH / (Math.sqrt(Math.sin(th) * Math.sin(th) + 2 * dH / RE_RAIN) + Math.sin(th));
     }
     var Lg = Ls * Math.cos(th);
     var gamma = specificRainDbPerKm(f, R, el, pol);
@@ -298,125 +473,188 @@
     return Math.max(0, A001 * Math.pow(p / 0.01, expo));
   }
 
-  /* Approximate gaseous attenuation, ITU-R P.676 Annex 2 style, sea-level defaults.
-     Returns { zenithDb, slantDb, gammaDbPerKm }. Clearly approximate: no full line atlas. */
-  function gaseousApprox(fGHz, elDeg, opts) {
-    opts = opts || {};
-    var p = opts.pressureHpa == null ? 1013 : opts.pressureHpa;
-    var tC = opts.tempC == null ? 15 : opts.tempC;
-    var rho = opts.rhoGm3 == null ? 7.5 : opts.rhoGm3;
-    var rp = p / 1013;
-    var rt = 288 / (273 + tC);
-    var f = fGHz;
-    function phi(a, b, c, d) {
-      return Math.pow(rp, a) * Math.pow(rt, b) * Math.exp(c * (1 - rp) + d * (1 - rt));
-    }
-    var xi1 = phi(0.0717, -1.8132, 0.0156, -1.6515);
-    var xi2 = phi(0.5146, -4.6368, -0.1921, -5.7416);
-    var xi3 = phi(0.3414, -6.5851, 0.2130, -8.5854);
-    var gammaO;
+  function p676Phi(rp, rt, a, b, c, d) {
+    return Math.pow(rp, a) * Math.pow(rt, b) * Math.exp(c * (1 - rp) + d * (1 - rt));
+  }
+
+  function oxygenGamma(f, rp, rt) {
+    var xi1 = p676Phi(rp, rt, 0.0717, -1.8132, 0.0156, -1.6515);
+    var xi2 = p676Phi(rp, rt, 0.5146, -4.6368, -0.1921, -5.7416);
+    var xi3 = p676Phi(rp, rt, 0.3414, -6.5851, 0.2130, -8.5854);
+    var xi4 = p676Phi(rp, rt, -0.0112, 0.0092, -0.1033, -0.0009);
+    var xi5 = p676Phi(rp, rt, 0.2705, -2.7192, -0.3016, -4.1033);
+    var xi6 = p676Phi(rp, rt, 0.2445, -5.9191, 0.0422, -8.0719);
+    var xi7 = p676Phi(rp, rt, -0.1833, 6.5589, -0.2402, 6.131);
+    var g54 = 2.192 * p676Phi(rp, rt, 1.8286, -1.9487, 0.4051, -2.8509);
+    var g58 = 12.59 * p676Phi(rp, rt, 1.0045, 3.5610, 0.1588, 1.2834);
+    var g60 = 15.00 * p676Phi(rp, rt, 0.9003, 4.1335, 0.0427, 1.6088);
+    var g62 = 14.28 * p676Phi(rp, rt, 0.9886, 3.4176, 0.1827, 1.3429);
+    var g64 = 6.819 * p676Phi(rp, rt, 1.4320, 0.6258, 0.3177, -0.5914);
+    var g66 = 1.908 * p676Phi(rp, rt, 2.0717, -4.1404, 0.4910, -4.8718);
+    var delta = -0.00306 * p676Phi(rp, rt, 3.211, -14.94, 1.583, -16.37);
     if (f <= 54) {
-      gammaO = (7.2 * Math.pow(rt, 2.8) / (f * f + 0.34 * rp * rp * Math.pow(rt, 1.6))
-        + 0.62 * xi3 / (Math.pow(Math.max(0.2, 54 - f), 1.16 * xi1) + 0.83 * xi2))
+      return (7.2 * Math.pow(rt, 2.8) / (f * f + 0.34 * rp * rp * Math.pow(rt, 1.6))
+        + 0.62 * xi3 / (Math.pow(54 - f, 1.16 * xi1) + 0.83 * xi2))
         * f * f * rp * rp * 1e-3;
-    } else {
-      /* above the 54 GHz complex the Annex 2 dry formula changes; keep a rising floor */
-      gammaO = 15 * rp * rp * rt * rt;
     }
-    /* Water-vapour specific attenuation, P.676 approximate form (selected lines). */
+    if (f <= 60) {
+      return Math.exp(Math.log(g54) / 24 * (f - 58) * (f - 60)
+        - Math.log(g58) / 8 * (f - 54) * (f - 60)
+        + Math.log(g60) / 12 * (f - 54) * (f - 58));
+    }
+    if (f <= 62) return g60 + (g62 - g60) * (f - 60) / 2;
+    if (f <= 66) {
+      return Math.exp(Math.log(g62) / 8 * (f - 64) * (f - 66)
+        - Math.log(g64) / 4 * (f - 62) * (f - 66)
+        + Math.log(g66) / 8 * (f - 62) * (f - 64));
+    }
+    if (f <= 120) {
+      return (3.02e-4 * Math.pow(rt, 3.5)
+        + 0.283 * Math.pow(rt, 3.8) / (Math.pow(f - 118.75, 2) + 2.91 * rp * rp * Math.pow(rt, 1.6))
+        + 0.502 * xi6 * (1 - 0.0163 * xi7 * (f - 66)) / (Math.pow(f - 66, 1.4346 * xi4) + 1.15 * xi5))
+        * f * f * rp * rp * 1e-3;
+    }
+    return ((3.02e-4) / (1 + 1.9e-5 * Math.pow(f, 1.5))
+      + 0.283 * Math.pow(rt, 0.3) / (Math.pow(f - 118.75, 2) + 2.91 * rp * rp * Math.pow(rt, 1.6)))
+      * f * f * rp * rp * Math.pow(rt, 3.5) * 1e-3 + delta;
+  }
+
+  function waterGamma(f, rp, rt, rho) {
     var eta1 = 0.955 * rp * Math.pow(rt, 0.68) + 0.006 * rho;
     var eta2 = 0.735 * rp * Math.pow(rt, 0.5) + 0.0353 * Math.pow(rt, 4) * rho;
-    function gLine(f, fi) { return 1 + Math.pow((f - fi) / (f + fi), 2); }
-    var gammaW = (
-      3.98 * eta1 * Math.exp(2.23 * (1 - rt)) / (Math.pow(f - 22.235, 2) + 9.42 * eta1 * eta1) * gLine(f, 22.235)
+    function gLine(fi) { return 1 + Math.pow((f - fi) / (f + fi), 2); }
+    return (
+      3.98 * eta1 * Math.exp(2.23 * (1 - rt)) / (Math.pow(f - 22.235, 2) + 9.42 * eta1 * eta1) * gLine(22.235)
       + 11.96 * eta1 * Math.exp(0.7 * (1 - rt)) / (Math.pow(f - 183.31, 2) + 11.14 * eta1 * eta1)
       + 0.081 * eta1 * Math.exp(6.44 * (1 - rt)) / (Math.pow(f - 321.226, 2) + 6.29 * eta1 * eta1)
       + 3.66 * eta1 * Math.exp(1.6 * (1 - rt)) / (Math.pow(f - 325.153, 2) + 9.22 * eta1 * eta1)
-      + 25.37 * eta1 * Math.exp(1.09 * (1 - rt)) / (Math.pow(f - 380, 2))
-      + 17.4 * eta1 * Math.exp(1.46 * (1 - rt)) / (Math.pow(f - 448, 2))
-      + 844.6 * eta1 * Math.exp(0.17 * (1 - rt)) / (Math.pow(f - 557, 2)) * gLine(f, 557)
-      + 290 * eta1 * Math.exp(0.41 * (1 - rt)) / (Math.pow(f - 752, 2)) * gLine(f, 752)
-      + 8.3328e4 * eta2 * Math.exp(0.99 * (1 - rt)) / (Math.pow(f - 1780, 2)) * gLine(f, 1780)
-    ) * f * f * rt * Math.pow(rp, 0) * rho * 1e-4; /* rho already in the leading factors of the recommendation; keep the published scale below */
-    /* The published water-vapour sum is multiplied by f^2 * rho * rt^2.5 * 1e-4.
-       Recompute with that scale so the line terms dominate correctly. */
-    gammaW = (
-      3.98 * eta1 * Math.exp(2.23 * (1 - rt)) / (Math.pow(f - 22.235, 2) + 9.42 * eta1 * eta1) * gLine(f, 22.235)
-      + 11.96 * eta1 * Math.exp(0.7 * (1 - rt)) / (Math.pow(f - 183.31, 2) + 11.14 * eta1 * eta1)
-      + 0.081 * eta1 * Math.exp(6.44 * (1 - rt)) / (Math.pow(f - 321.226, 2) + 6.29 * eta1 * eta1)
-      + 3.66 * eta1 * Math.exp(1.6 * (1 - rt)) / (Math.pow(f - 325.153, 2) + 9.22 * eta1 * eta1)
-      + 25.37 * eta1 * Math.exp(1.09 * (1 - rt)) / (Math.pow(f - 380, 2) + 1)
-      + 17.4 * eta1 * Math.exp(1.46 * (1 - rt)) / (Math.pow(f - 448, 2) + 1)
-      + 844.6 * eta1 * Math.exp(0.17 * (1 - rt)) / (Math.pow(f - 557, 2) + 1) * gLine(f, 557)
-      + 290 * eta1 * Math.exp(0.41 * (1 - rt)) / (Math.pow(f - 752, 2) + 1) * gLine(f, 752)
-      + 8.3328e4 * eta2 * Math.exp(0.99 * (1 - rt)) / (Math.pow(f - 1780, 2) + 1) * gLine(f, 1780)
+      + 25.37 * eta1 * Math.exp(1.09 * (1 - rt)) / Math.pow(f - 380, 2)
+      + 17.4 * eta1 * Math.exp(1.46 * (1 - rt)) / Math.pow(f - 448, 2)
+      + 844.6 * eta1 * Math.exp(0.17 * (1 - rt)) / Math.pow(f - 557, 2) * gLine(557)
+      + 290 * eta1 * Math.exp(0.41 * (1 - rt)) / Math.pow(f - 752, 2) * gLine(752)
+      + 8.3328e4 * eta2 * Math.exp(0.99 * (1 - rt)) / Math.pow(f - 1780, 2) * gLine(1780)
     ) * f * f * Math.pow(rt, 2.5) * rho * 1e-4;
-    /* Equivalent heights, P.676 approximate, km. */
-    var hw = 1.6 * (1 + 3.0 / (Math.pow(f - 22.235, 2) + 5) + 5.0 / (Math.pow(f - 183.31, 2) + 6) + 2.5 / (Math.pow(f - 325.153, 2) + 4));
+  }
+
+  function gasHeights(f, rp) {
     var t1 = 4.64 / (1 + 0.066 * Math.pow(rp, -2.3)) * Math.exp(-Math.pow((f - 59.7) / (2.87 + 12.4 * Math.exp(-7.9 * rp)), 2));
     var t2 = 0.14 * Math.exp(2.12 * rp) / (Math.pow(f - 118.75, 2) + 0.031 * Math.exp(2.2 * rp));
     var t3 = 0.0114 * f / (1 + 0.14 * Math.pow(rp, -2.6)) * (-0.0247 + 0.0001 * f + 1.61e-6 * f * f) / (1 - 0.0169 * f + 4.1e-5 * f * f + 3.2e-7 * f * f * f);
     var ho = (6.1 / (1 + 0.17 * Math.pow(rp, -1.1))) * (1 + t1 + t2 + t3);
     if (f < 70) ho = Math.min(ho, 10.7 * Math.pow(rp, 0.3));
-    var zenith = Math.max(0, gammaO * ho + gammaW * hw);
-    var el = Math.max(elDeg, 1); /* 1/sin model; clamp below 1 deg */
-    var slant = zenith / Math.sin(el * D2R);
-    return { zenithDb: zenith, slantDb: slant, gammaO: gammaO, gammaW: gammaW, ho: ho, hw: hw };
+    var sigmaw = 1.013 / (1 + Math.exp(-8.6 * (rp - 0.57)));
+    var hw = 1.66 * (1
+      + 1.39 * sigmaw / (Math.pow(f - 22.235, 2) + 2.56 * sigmaw)
+      + 3.37 * sigmaw / (Math.pow(f - 183.31, 2) + 4.69 * sigmaw)
+      + 1.58 * sigmaw / (Math.pow(f - 325.1, 2) + 2.89 * sigmaw));
+    return { ho: ho, hw: hw };
   }
 
-  /* Polarization mismatch. Linear tilt in degrees. Axial ratios are voltage ratios >= 1. */
+  function lowElevGasTerm(gamma, hEq, hs, elDeg) {
+    var Re = RE_RAIN;
+    var h2 = 100;
+    var el1 = elDeg * D2R;
+    var el2 = Math.acos(clamp(((Re + hs) / (Re + h2)) * Math.cos(el1), -1, 1));
+    function F(x) { return 1 / (0.661 * x + 0.339 * Math.sqrt(x * x + 5.51)); }
+    function term(h, el, x) {
+      return Math.sqrt(Re + h) * F(x) * Math.exp(-h / hEq) / Math.cos(el);
+    }
+    var x1 = Math.tan(el1) * Math.sqrt((Re + hs) / hEq);
+    var x2 = Math.tan(el2) * Math.sqrt((Re + h2) / hEq);
+    return gamma * Math.sqrt(hEq) * (term(hs, el1, x1) - term(h2, el2, x2));
+  }
+
+  /* Approximate gaseous attenuation, ITU-R P.676-10 Annex 2, sea-level defaults.
+     Returns { zenithDb, slantDb, gammaO, gammaW, ho, hw, warning }.
+     Cosecant scaling is used from 5° to 90°. Below 5° the curved equivalent-height path is used. */
+  function gaseousApprox(fGHz, elDeg, opts) {
+    opts = opts || {};
+    var warning = "";
+    if (!(fGHz >= 1 && fGHz <= 350)) {
+      return { zenithDb: NaN, slantDb: NaN, warning: "P.676 Annex 2 applies from 1 to 350 GHz." };
+    }
+    if (!(elDeg > 0) || elDeg > 90) {
+      return { zenithDb: NaN, slantDb: NaN, warning: "Gaseous slant attenuation needs elevation in (0, 90]." };
+    }
+    var p = opts.pressureHpa == null ? 1013 : opts.pressureHpa;
+    var tC = opts.tempC == null ? 15 : opts.tempC;
+    var rho = opts.rhoGm3 == null ? 7.5 : opts.rhoGm3;
+    var hs = opts.stationHeightKm == null ? 0 : opts.stationHeightKm;
+    var rp = p / 1013;
+    var rt = 288 / (273 + tC);
+    var f = fGHz;
+    var gammaO = oxygenGamma(f, rp, rt);
+    var gammaW = waterGamma(f, rp, rt, rho);
+    var ht = gasHeights(f, rp);
+    var zenith = Math.max(0, gammaO * ht.ho + gammaW * ht.hw);
+    var slant;
+    if (elDeg >= 5) slant = zenith / Math.sin(elDeg * D2R);
+    else {
+      slant = lowElevGasTerm(gammaO, ht.ho, hs, elDeg) + lowElevGasTerm(gammaW, ht.hw, hs, elDeg);
+      warning = "Elevation is below 5°. Gaseous attenuation uses the curved equivalent-height path.";
+    }
+    return {
+      zenithDb: zenith,
+      slantDb: slant,
+      gammaO: gammaO,
+      gammaW: gammaW,
+      ho: ht.ho,
+      hw: ht.hw,
+      warning: warning
+    };
+  }
+
+  /* Polarization mismatch. Linear tilt in degrees. Axial ratios are voltage ratios >= 1.
+     Circular coupling assumes aligned ellipse axes. Opposite-sense ideal antennas have infinite loss. */
   function polLossLinearDb(tiltDeg) {
     var c = Math.cos(tiltDeg * D2R);
-    if (Math.abs(c) < 1e-12) return 99;
+    if (Math.abs(c) < 1e-12) return Infinity;
     return -20 * Math.log10(Math.abs(c));
   }
   function polLossCircularDb(ar1, ar2, sameSense) {
-    var r1 = Math.max(1, ar1), r2 = Math.max(1, ar2);
-    var n1 = r1 * r1 + 1, n2 = r2 * r2 + 1;
-    var cross = (r1 * r1 - 1) * (r2 * r2 - 1) / (n1 * n2);
-    var mid = 4 * r1 * r2 / (n1 * n2);
-    var plf = sameSense === false
-      ? 0.5 * (1 - cross)   /* opposite sense, tilt-averaged approximation */
-      : 0.5 * (1 + cross + mid);
-    plf = clamp(plf, 1e-12, 1);
-    return -10 * Math.log10(plf);
+    if (!(ar1 >= 1) || !(ar2 >= 1)) return NaN;
+    var r1 = ar1, r2 = ar2;
+    var plf = Math.pow(r1 * r2 + (sameSense === false ? -1 : 1), 2) / ((r1 * r1 + 1) * (r2 * r2 + 1));
+    if (!(plf > 0)) return Infinity;
+    return -10 * Math.log10(Math.min(1, plf));
   }
 
-  /* Public MODCOD thresholds. DVB-S2 Es/N0 from ETSI EN 302 307-1 Table 13 (AWGN, QEF).
+  /* Public MODCOD thresholds. DVB-S2 Es/N0 and spectral efficiency from
+     ETSI EN 302 307-1 Table 13 (AWGN, QEF, normal FECFRAME, no pilots).
      Uncoded BPSK/QPSK: Eb/N0 for BER 1e-6 is about 10.5 dB; we quote the common 9.6 dB
      uncoded QPSK reference near BER 1e-5, and note it on the page. */
   var MODCODS = [
     { id: "manual", name: "Manual Eb/N0", family: "manual" },
     { id: "bpsk", name: "Uncoded BPSK", family: "uncoded", bits: 1, rate: 1, ebn0: 9.6, note: "approx. BER 1e-5, ideal coherent" },
     { id: "qpsk", name: "Uncoded QPSK", family: "uncoded", bits: 2, rate: 1, ebn0: 9.6, note: "same Eb/N0 as BPSK; 2 bit/symbol" },
-    { id: "qpsk14", name: "DVB-S2 QPSK 1/4", family: "dvbs2", bits: 2, rate: 1 / 4, esn0: -2.35 },
-    { id: "qpsk13", name: "DVB-S2 QPSK 1/3", family: "dvbs2", bits: 2, rate: 1 / 3, esn0: -1.24 },
-    { id: "qpsk25", name: "DVB-S2 QPSK 2/5", family: "dvbs2", bits: 2, rate: 2 / 5, esn0: -0.30 },
-    { id: "qpsk12", name: "DVB-S2 QPSK 1/2", family: "dvbs2", bits: 2, rate: 1 / 2, esn0: 1.00 },
-    { id: "qpsk35", name: "DVB-S2 QPSK 3/5", family: "dvbs2", bits: 2, rate: 3 / 5, esn0: 2.23 },
-    { id: "qpsk23", name: "DVB-S2 QPSK 2/3", family: "dvbs2", bits: 2, rate: 2 / 3, esn0: 3.10 },
-    { id: "qpsk34", name: "DVB-S2 QPSK 3/4", family: "dvbs2", bits: 2, rate: 3 / 4, esn0: 4.03 },
-    { id: "qpsk45", name: "DVB-S2 QPSK 4/5", family: "dvbs2", bits: 2, rate: 4 / 5, esn0: 4.68 },
-    { id: "qpsk56", name: "DVB-S2 QPSK 5/6", family: "dvbs2", bits: 2, rate: 5 / 6, esn0: 5.18 },
-    { id: "qpsk89", name: "DVB-S2 QPSK 8/9", family: "dvbs2", bits: 2, rate: 8 / 9, esn0: 6.20 },
-    { id: "qpsk910", name: "DVB-S2 QPSK 9/10", family: "dvbs2", bits: 2, rate: 9 / 10, esn0: 6.42 },
-    { id: "8psk35", name: "DVB-S2 8PSK 3/5", family: "dvbs2", bits: 3, rate: 3 / 5, esn0: 5.50 },
-    { id: "8psk23", name: "DVB-S2 8PSK 2/3", family: "dvbs2", bits: 3, rate: 2 / 3, esn0: 6.62 },
-    { id: "8psk34", name: "DVB-S2 8PSK 3/4", family: "dvbs2", bits: 3, rate: 3 / 4, esn0: 7.91 },
-    { id: "8psk56", name: "DVB-S2 8PSK 5/6", family: "dvbs2", bits: 3, rate: 5 / 6, esn0: 9.35 },
-    { id: "8psk89", name: "DVB-S2 8PSK 8/9", family: "dvbs2", bits: 3, rate: 8 / 9, esn0: 10.69 },
-    { id: "8psk910", name: "DVB-S2 8PSK 9/10", family: "dvbs2", bits: 3, rate: 9 / 10, esn0: 10.98 },
-    { id: "16apsk23", name: "DVB-S2 16APSK 2/3", family: "dvbs2", bits: 4, rate: 2 / 3, esn0: 8.97 },
-    { id: "16apsk34", name: "DVB-S2 16APSK 3/4", family: "dvbs2", bits: 4, rate: 3 / 4, esn0: 10.21 },
-    { id: "16apsk45", name: "DVB-S2 16APSK 4/5", family: "dvbs2", bits: 4, rate: 4 / 5, esn0: 11.03 },
-    { id: "16apsk56", name: "DVB-S2 16APSK 5/6", family: "dvbs2", bits: 4, rate: 5 / 6, esn0: 11.61 },
-    { id: "16apsk89", name: "DVB-S2 16APSK 8/9", family: "dvbs2", bits: 4, rate: 8 / 9, esn0: 12.89 },
-    { id: "16apsk910", name: "DVB-S2 16APSK 9/10", family: "dvbs2", bits: 4, rate: 9 / 10, esn0: 13.13 },
-    { id: "32apsk34", name: "DVB-S2 32APSK 3/4", family: "dvbs2", bits: 5, rate: 3 / 4, esn0: 12.73 },
-    { id: "32apsk45", name: "DVB-S2 32APSK 4/5", family: "dvbs2", bits: 5, rate: 4 / 5, esn0: 13.64 },
-    { id: "32apsk56", name: "DVB-S2 32APSK 5/6", family: "dvbs2", bits: 5, rate: 5 / 6, esn0: 14.28 },
-    { id: "32apsk89", name: "DVB-S2 32APSK 8/9", family: "dvbs2", bits: 5, rate: 8 / 9, esn0: 15.69 },
-    { id: "32apsk910", name: "DVB-S2 32APSK 9/10", family: "dvbs2", bits: 5, rate: 9 / 10, esn0: 16.05 }
+    { id: "qpsk14", name: "DVB-S2 QPSK 1/4", family: "dvbs2", bits: 2, rate: 1 / 4, esn0: -2.35, eff: 0.490243 },
+    { id: "qpsk13", name: "DVB-S2 QPSK 1/3", family: "dvbs2", bits: 2, rate: 1 / 3, esn0: -1.24, eff: 0.656448 },
+    { id: "qpsk25", name: "DVB-S2 QPSK 2/5", family: "dvbs2", bits: 2, rate: 2 / 5, esn0: -0.30, eff: 0.789412 },
+    { id: "qpsk12", name: "DVB-S2 QPSK 1/2", family: "dvbs2", bits: 2, rate: 1 / 2, esn0: 1.00, eff: 0.988858 },
+    { id: "qpsk35", name: "DVB-S2 QPSK 3/5", family: "dvbs2", bits: 2, rate: 3 / 5, esn0: 2.23, eff: 1.188304 },
+    { id: "qpsk23", name: "DVB-S2 QPSK 2/3", family: "dvbs2", bits: 2, rate: 2 / 3, esn0: 3.10, eff: 1.322253 },
+    { id: "qpsk34", name: "DVB-S2 QPSK 3/4", family: "dvbs2", bits: 2, rate: 3 / 4, esn0: 4.03, eff: 1.487473 },
+    { id: "qpsk45", name: "DVB-S2 QPSK 4/5", family: "dvbs2", bits: 2, rate: 4 / 5, esn0: 4.68, eff: 1.587196 },
+    { id: "qpsk56", name: "DVB-S2 QPSK 5/6", family: "dvbs2", bits: 2, rate: 5 / 6, esn0: 5.18, eff: 1.654663 },
+    { id: "qpsk89", name: "DVB-S2 QPSK 8/9", family: "dvbs2", bits: 2, rate: 8 / 9, esn0: 6.20, eff: 1.766451 },
+    { id: "qpsk910", name: "DVB-S2 QPSK 9/10", family: "dvbs2", bits: 2, rate: 9 / 10, esn0: 6.42, eff: 1.788612 },
+    { id: "8psk35", name: "DVB-S2 8PSK 3/5", family: "dvbs2", bits: 3, rate: 3 / 5, esn0: 5.50, eff: 1.779991 },
+    { id: "8psk23", name: "DVB-S2 8PSK 2/3", family: "dvbs2", bits: 3, rate: 2 / 3, esn0: 6.62, eff: 1.980636 },
+    { id: "8psk34", name: "DVB-S2 8PSK 3/4", family: "dvbs2", bits: 3, rate: 3 / 4, esn0: 7.91, eff: 2.228124 },
+    { id: "8psk56", name: "DVB-S2 8PSK 5/6", family: "dvbs2", bits: 3, rate: 5 / 6, esn0: 9.35, eff: 2.478562 },
+    { id: "8psk89", name: "DVB-S2 8PSK 8/9", family: "dvbs2", bits: 3, rate: 8 / 9, esn0: 10.69, eff: 2.646012 },
+    { id: "8psk910", name: "DVB-S2 8PSK 9/10", family: "dvbs2", bits: 3, rate: 9 / 10, esn0: 10.98, eff: 2.679207 },
+    { id: "16apsk23", name: "DVB-S2 16APSK 2/3", family: "dvbs2", bits: 4, rate: 2 / 3, esn0: 8.97, eff: 2.637201 },
+    { id: "16apsk34", name: "DVB-S2 16APSK 3/4", family: "dvbs2", bits: 4, rate: 3 / 4, esn0: 10.21, eff: 2.966728 },
+    { id: "16apsk45", name: "DVB-S2 16APSK 4/5", family: "dvbs2", bits: 4, rate: 4 / 5, esn0: 11.03, eff: 3.165623 },
+    { id: "16apsk56", name: "DVB-S2 16APSK 5/6", family: "dvbs2", bits: 4, rate: 5 / 6, esn0: 11.61, eff: 3.300184 },
+    { id: "16apsk89", name: "DVB-S2 16APSK 8/9", family: "dvbs2", bits: 4, rate: 8 / 9, esn0: 12.89, eff: 3.523143 },
+    { id: "16apsk910", name: "DVB-S2 16APSK 9/10", family: "dvbs2", bits: 4, rate: 9 / 10, esn0: 13.13, eff: 3.567342 },
+    { id: "32apsk34", name: "DVB-S2 32APSK 3/4", family: "dvbs2", bits: 5, rate: 3 / 4, esn0: 12.73, eff: 3.703295 },
+    { id: "32apsk45", name: "DVB-S2 32APSK 4/5", family: "dvbs2", bits: 5, rate: 4 / 5, esn0: 13.64, eff: 3.951571 },
+    { id: "32apsk56", name: "DVB-S2 32APSK 5/6", family: "dvbs2", bits: 5, rate: 5 / 6, esn0: 14.28, eff: 4.119540 },
+    { id: "32apsk89", name: "DVB-S2 32APSK 8/9", family: "dvbs2", bits: 5, rate: 8 / 9, esn0: 15.69, eff: 4.397854 },
+    { id: "32apsk910", name: "DVB-S2 32APSK 9/10", family: "dvbs2", bits: 5, rate: 9 / 10, esn0: 16.05, eff: 4.453027 }
   ];
   function modcodById(id) {
     for (var i = 0; i < MODCODS.length; i++) if (MODCODS[i].id === id) return MODCODS[i];
@@ -424,14 +662,15 @@
   }
   function modcodSpectralEff(m) {
     if (!m || m.family === "manual") return null;
+    if (m.family === "dvbs2") return m.eff;
     return m.bits * m.rate;
   }
-  /* Required Eb/N0 including implementation loss. */
+  /* Required Eb/N0 including implementation loss. DVB-S2 uses Table 13 spectral efficiency. */
   function modcodReqEbn0(m, implDb) {
     implDb = implDb || 0;
     if (!m || m.family === "manual") return null;
     if (m.family === "uncoded") return m.ebn0 + implDb;
-    var eta = m.bits * m.rate;
+    var eta = modcodSpectralEff(m);
     return m.esn0 - 10 * Math.log10(eta) + implDb;
   }
 
@@ -461,7 +700,7 @@
     var x = aKm * (cO * cu - sO * su * ci);
     var y = aKm * (sO * cu + cO * su * ci);
     var z = aKm * (su * si);
-    if (gmstRad) {
+    if (typeof gmstRad === "number" && isFinite(gmstRad)) {
       var cg = Math.cos(gmstRad), sg = Math.sin(gmstRad);
       return [cg * x + sg * y, -sg * x + cg * y, z];
     }
@@ -479,21 +718,21 @@
     var north = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
     function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
     var el = Math.asin(clamp(dot(rho, up) / range, -1, 1)) * R2D;
-    var az = Math.atan2(dot(rho, east), dot(rho, north)) * R2D;
-    if (az < 0) az += 360;
-    return { el: el, az: az, range: range };
+    return { el: el, az: azimuthFromEnu(dot(rho, east), dot(rho, north), range), range: range };
   }
 
   return {
-    RE: RE, GEO_H: GEO_H, MU: MU, C_KM: C_KM, C_M: C_M, K_B: K_B, K_DB: K_DB,
-    D2R: D2R, R2D: R2D,
+    RE: RE, RE_RAIN: RE_RAIN, GEO_H: GEO_H, MU: MU, C_KM: C_KM, C_M: C_M, K_B: K_B, K_DB: K_DB,
+    D2R: D2R, R2D: R2D, OMEGA_E: OMEGA_E, FSPL_K: FSPL_K,
     fsplDb: fsplDb,
     slantRangeKm: slantRangeKm,
     geoLook: geoLook,
     leoLook: leoLook,
     centralAngleFromEl: centralAngleFromEl,
+    destinationLatLon: destinationLatLon,
     footprintCentralAngle: footprintCentralAngle,
     orbitalPeriodS: orbitalPeriodS,
+    gmstRad: gmstRad,
     dopplerHz: dopplerHz,
     pointingLossGaussDb: pointingLossGaussDb,
     besselJ: besselJ,
@@ -503,11 +742,17 @@
     dishGainDbi: dishGainDbi,
     apertureMetrics: apertureMetrics,
     apertureHpbwRad: apertureHpbwRad,
+    apertureNullRad: apertureNullRad,
     aperturePointingLossDb: aperturePointingLossDb,
     ulaFactor: ulaFactor,
     ulaHpbwBroadsideRad: ulaHpbwBroadsideRad,
+    halfPowerWidth: halfPowerWidth,
+    ulaHalfPower: ulaHalfPower,
     planarArrayFactor: planarArrayFactor,
+    planarScanFactor: planarScanFactor,
+    planarScanHalfPower: planarScanHalfPower,
     planarScanLossDb: planarScanLossDb,
+    gratingLobeVisible: gratingLobeVisible,
     rainCoeffs: rainCoeffs,
     specificRainDbPerKm: specificRainDbPerKm,
     rainHeightKm: rainHeightKm,

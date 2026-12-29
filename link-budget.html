@@ -60,23 +60,24 @@
 
 <h2><span>4</span>Atmosphere, rain, modulation, and polarization</h2>
 <div class="table-wrap"><table class="lb"><thead><tr><th>Parameter</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="atmBody"></tbody></table></div>
-<p class="cap">Gaseous attenuation is a P.676-style approximation: zenith attenuation versus frequency, divided by sin(elevation). Rain uses the ITU-R P.618 procedure with P.838 specific attenuation. Both are labeled approximate. Manual allowances remain available.</p>
+<p class="cap">Gaseous attenuation is the ITU-R P.676-10 Annex 2 approximation from 1 to 350 GHz. From 5° to 90° the zenith value is scaled by 1/sin(elevation); below 5° a curved equivalent-height path is used. Rain uses the ITU-R P.618 procedure with P.838 specific attenuation, valid through 55 GHz. Both are labeled approximate. Manual allowances remain available, including separate uplink allowances for a bent-pipe hop. The two ground terminals are assumed co-located.</p>
+<p class="cap" id="atmWarn" hidden></p>
 
 <h2><span>5</span>Margin versus elevation</h2>
 <figure><svg id="plot" viewBox="0 0 960 420" role="img" aria-label="Link margin versus elevation angle" tabindex="0"></svg>
 <div class="read" id="read">Move the pointer over the plot, or focus it and use the arrow keys.</div>
 <figcaption><b>Figure 1.</b> Link margin versus elevation. In computed mode, gaseous and rain losses follow elevation, so the low-elevation end is no longer held optimistic by a fixed allowance. Marker: current elevation.</figcaption></figure>
 
-<h2><span>6</span>Rain fade versus availability</h2>
-<figure><svg id="rainPlot" viewBox="0 0 960 380" role="img" aria-label="Rain attenuation versus availability" tabindex="0"></svg>
-<div class="read" id="rainRead">Availability is the percentage of an average year the fade is exceeded, from 0.001% to 5%.</div>
+<h2><span>6</span>Rain fade versus annual exceedance</h2>
+<figure><svg id="rainPlot" viewBox="0 0 960 380" role="img" aria-label="Rain attenuation versus annual exceedance" tabindex="0"></svg>
+<div class="read" id="rainRead">Annual exceedance is the percentage of an average year the fade is exceeded, from 0.001% to 5%. Availability is 100 minus that percentage.</div>
 <figcaption><b>Figure 2.</b> Rain attenuation from the P.618 scaling law, using the rain rate exceeded 0.01% of the year. Manual rain mode still plots the typed allowance as a flat reference.</figcaption></figure>
 
 <h2><span>7</span>Equations</h2>
 <div class="eq"><div class="f" data-tex="d=\sqrt{(R_e+h)^2-(R_e\cos\theta)^2}-R_e\sin\theta" data-display></div><div class="n">(1)</div><div class="d">Slant range from elevation. Spherical Earth, Re = 6371 km.</div></div>
 <div class="eq"><div class="f" data-tex="\mathrm{EIRP}=10\log_{10}(P_t)+G_t-L_{\mathrm{OBO}}-L_{\mathrm{feed}}" data-display></div><div class="n">(2)</div><div class="d">EIRP with optional output backoff and feeder loss.</div></div>
-<div class="eq"><div class="f" data-tex="L_{fs}=20\log_{10}(d_{\mathrm{km}})+20\log_{10}(f_{\mathrm{MHz}})+32.44" data-display></div><div class="n">(3)</div><div class="d">Free-space path loss, ITU-R P.525 form used throughout this site.</div></div>
-<div class="eq"><div class="f" data-tex="A_g(\theta)\approx A_{z}(f)/\sin\theta" data-display></div><div class="n">(4)</div><div class="d">Approximate gaseous attenuation from a P.676-style zenith value.</div></div>
+<div class="eq"><div class="f" data-tex="L_{fs}=20\log_{10}(d_{\mathrm{km}})+20\log_{10}(f_{\mathrm{MHz}})+32.4478" data-display></div><div class="n">(3)</div><div class="d">Free-space path loss from the exact speed of light, ITU-R P.525 form.</div></div>
+<div class="eq"><div class="f" data-tex="A_g(\theta)\approx A_{z}(f)/\sin\theta" data-display></div><div class="n">(4)</div><div class="d">Approximate gaseous attenuation from a P.676-10 Annex 2 zenith value, for elevation from 5° to 90°.</div></div>
 <div class="eq"><div class="f" data-tex="C/N_0=\mathrm{EIRP}-L_{\mathrm{tot}}+G/T-10\log_{10}k" data-display></div><div class="n">(5)</div><div class="d">k = 1.380649e-23 J/K, shown as -228.6 dBW/K/Hz.</div></div>
 <div class="eq"><div class="f" data-tex="(C/N_0)^{-1}=(C/N_0)_{\mathrm{up}}^{-1}+(C/N_0)_{\mathrm{down}}^{-1}" data-display></div><div class="n">(6)</div><div class="d">Optional bent-pipe combination, linear units.</div></div>
 <div class="eq"><div class="f" data-tex="L_{\mathrm{pol}}=-20\log_{10}|\cos\Delta\phi|" data-display></div><div class="n">(7)</div><div class="d">Linear polarization mismatch from tilt angle.</div></div>
@@ -85,9 +86,10 @@
 <div class="two"><div>
 <ul class="as">
 <li>Spherical Earth. GEO look angles use the station latitude and longitude and the satellite longitude.</li>
-<li>Gaseous attenuation is an approximation of ITU-R P.676, not the full line-by-line model.</li>
-<li>Rain attenuation follows the published ITU-R P.618 steps, with an approximate rain height from latitude. It is a prediction method, not a measured fade.</li>
-<li>DVB-S2 thresholds are the public AWGN values from ETSI EN 302 307-1. Implementation loss is added by the user.</li>
+<li>Gaseous attenuation is the ITU-R P.676-10 Annex 2 approximation, not the full line-by-line model. Computed gas mode covers 1–350 GHz.</li>
+<li>Rain attenuation follows the published ITU-R P.618 steps through 55 GHz, with an approximate rain height from latitude unless a rain height is entered. It is a prediction method, not a measured fade. The rain input is the annual exceedance percentage.</li>
+<li>DVB-S2 thresholds are the public AWGN values from ETSI EN 302 307-1 Table 13, using the published spectral efficiency for normal frames and no pilots. Implementation loss is added by the user.</li>
+<li>Bent-pipe uplink and downlink atmosphere losses are evaluated at their own frequencies. The two ground terminals are assumed co-located, so they share elevation, rain rate, and station height.</li>
 <li>No scintillation, cloud, interference, or adjacent-channel model.</li>
 </ul></div>
 <div><ol class="ref">
@@ -117,8 +119,8 @@
   function f2(x) { return isFinite(x) ? x.toFixed(2) : "—"; }
 
   var PRESET = {
-    geo: { f: 12, h: 35786, el: 30, lat: 47.6, lon: -122.2, satLon: -119, psi: 8, p: 100, gt: 30, lp: 0.5, gtr: 15, bw: 36, rb: 30, req: 5, la: 0.3, lr: 2 },
-    leo: { f: 8.2, h: 550, el: 20, lat: 47.6, lon: -122.2, satLon: -119, psi: 12, p: 5, gt: 8, lp: 0.3, gtr: 25, bw: 100, rb: 150, req: 6, la: 0.3, lr: 0.2 }
+    geo: { f: 12, h: 35786, el: 30, lat: 47.6, lon: -122.2, satLon: -119, psi: 8, inc: 53, elMin: 10, p: 100, obo: 0, lfeed: 0, gt: 30, lp: 0.5, gtr: 15, bw: 36, rb: 30, req: 5, impl: 0.5, laMan: 0.3, lrMan: 2, laManUp: 0.3, lrManUp: 2, r001: 32, hs: 0.05, avail: 0.01, lpolMan: 0.3, tilt: 5, ar1: 1.5, ar2: 2, fup: 14, pup: 20, gtup: 50, gtrsat: 2 },
+    leo: { f: 8.2, h: 550, el: 20, lat: 47.6, lon: -122.2, satLon: -119, psi: 12, inc: 53, elMin: 10, p: 5, obo: 0, lfeed: 0, gt: 8, lp: 0.3, gtr: 25, bw: 100, rb: 150, req: 6, impl: 0.5, laMan: 0.3, lrMan: 0.2, laManUp: 0.3, lrManUp: 0.2, r001: 32, hs: 0.05, avail: 0.01, lpolMan: 0.3, tilt: 5, ar1: 1.5, ar2: 2, fup: 8.2, pup: 20, gtup: 50, gtrsat: 2 }
   };
 
   function rowInput(id, label, sym, unit, note, value) {
@@ -150,9 +152,9 @@
     rowInput("el", "Elevation angle", "θ", "deg", "Used directly in manual geometry", 30) +
     rowOut("d", "Slant range", "d", "km", "Eq. (1) or computed geometry") +
     "<tr class='grp'><td colspan='5'>Transmitter</td></tr>" +
-    rowInput("p", "Transmit power", "Pt", "W", "Power at the amplifier output", 100) +
-    rowInput("obo", "Output backoff", "OBO", "dB", "Optional; 0 if unused", 0) +
-    rowInput("lfeed", "Feeder loss", "Lfeed", "dB", "Optional; 0 if unused", 0) +
+    rowInput("p", "Transmit power", "Pt", "W", "Saturated amplifier output power before OBO", 100) +
+    rowInput("obo", "Output backoff", "OBO", "dB", "Subtracted from saturated power; 0 if unused", 0) +
+    rowInput("lfeed", "Feeder loss", "Lfeed", "dB", "Between the amplifier output reference plane and the antenna", 0) +
     rowInput("gt", "Transmit antenna gain", "Gt", "dBi", "", 30) +
     rowOut("eirp", "EIRP", "EIRP", "dBW", "Eq. (2)") +
     "<tr class='grp'><td colspan='5'>Path and other losses</td></tr>" +
@@ -175,11 +177,14 @@
 
   $("atmBody").innerHTML =
     rowSelect("atmMode", "Atmosphere model", "—", "<option value='computed'>Computed gas and rain</option><option value='manual'>Manual allowances</option>", "Manual keeps the earlier fixed-loss method") +
-    rowInput("laMan", "Manual atmospheric loss", "Latm", "dB", "Used only in manual mode", 0.3) +
-    rowInput("lrMan", "Manual rain loss", "Lrain", "dB", "Used only in manual mode", 2) +
-    rowInput("r001", "Rain rate R0.01", "R0.01", "mm/h", "Exceeded 0.01% of an average year", 32) +
+    rowInput("laMan", "Manual atmospheric loss", "Latm", "dB", "Downlink, used only in manual mode", 0.3) +
+    rowInput("lrMan", "Manual rain loss", "Lrain", "dB", "Downlink, used only in manual mode", 2) +
+    rowInput("laManUp", "Manual uplink atmospheric loss", "Latm,up", "dB", "Used only in manual bent-pipe mode", 0.3) +
+    rowInput("lrManUp", "Manual uplink rain loss", "Lrain,up", "dB", "Used only in manual bent-pipe mode", 2) +
+    rowInput("r001", "Rain rate R0.01", "R0.01", "mm/h", "Exceeded 0.01% of an average year; 0 gives 0 dB rain loss", 32) +
     rowInput("hs", "Station height", "hs", "km", "Above mean sea level", 0.05) +
-    rowInput("avail", "Availability percentage", "p", "%", "Time percentage for the rain fade used in the budget", 0.01) +
+    rowInput("hRain", "Rain height", "hR", "km", "Optional. Leave blank to use the latitude approximation", "") +
+    rowInput("avail", "Annual exceedance", "p", "%", "Percentage of an average year the rain fade is exceeded; availability = 100 − p", 0.01) +
     rowSelect("polrf", "RF polarization for rain", "—", "<option value='c'>Circular</option><option value='h'>Horizontal</option><option value='v'>Vertical</option>", "ITU-R P.838 tilt") +
     rowSelect("modcod", "MODCOD", "—", modOpts, "Public thresholds; manual keeps typed Eb/N0") +
     rowInput("req", "Manual required Eb/N0", "(Eb/N0)req", "dB", "Used when MODCOD is manual", 5) +
@@ -194,9 +199,12 @@
     rowInput("pup", "Uplink power", "Pup", "W", "", 20) +
     rowInput("gtup", "Uplink antenna gain", "Gt,up", "dBi", "", 50) +
     rowInput("gtrsat", "Satellite G/T", "G/Tsat", "dB/K", "", 2) +
-    rowOut("zen", "Zenith gaseous attenuation", "Az", "dB", "Approximate P.676-style") +
+    rowOut("zen", "Zenith gaseous attenuation", "Az", "dB", "P.676-10 Annex 2, downlink frequency") +
+    rowOut("laUp", "Uplink atmospheric loss", "Latm,up", "dB", "Computed at the uplink frequency, or manual") +
+    rowOut("lrUp", "Uplink rain loss", "Lrain,up", "dB", "Computed at the uplink frequency, or manual") +
     rowOut("cn0up", "Uplink C/N0", "C/N0 up", "dB-Hz", "When bent-pipe is on") +
     rowOut("cn0tot", "Combined C/N0", "C/N0", "dB-Hz", "Eq. (6)");
+  $("hRain").setAttribute("data-optional", "1");
 
   $("modcod").value = "manual";
   $("atmMode").value = "manual";
@@ -216,42 +224,64 @@
     return false;
   }
 
+  function rainHeightOpt() {
+    var raw = $("hRain").value;
+    if (raw === "" || raw == null) return null;
+    var v = parseFloat(raw);
+    return isFinite(v) ? v : NaN;
+  }
+
+  function rainOpts(el, f) {
+    var opts = {
+      fGHz: f, elDeg: el, rainRate001: num("r001"), stationHeightKm: num("hs"),
+      latDeg: num("lat"), percent: num("avail"), pol: $("polrf").value
+    };
+    var hR = rainHeightOpt();
+    if (hR != null) opts.rainHeightKm = hR;
+    return opts;
+  }
+
   function geometry() {
     var mode = $("geomMode").value;
     var h = num("h"), el = num("el"), lat = num("lat"), lon = num("lon");
     if (mode === "geo") {
       var g = RF.geoLook(lat, lon, num("satLon"), RF.GEO_H);
-      return { el: g.el, az: g.az, range: g.range, h: RF.GEO_H, mode: mode };
+      return { el: g.el, az: g.az, range: g.range, h: RF.GEO_H, mode: mode, azAssumed: false };
     }
     if (mode === "leo") {
       if (passFollow && earth) {
         var live = liveLook(earth.getTime());
-        return { el: live.el, az: live.az, range: live.range, h: h, mode: mode };
+        return { el: live.el, az: live.az, range: live.range, h: h, mode: mode, azAssumed: false };
       }
       var L = RF.leoLook(h, num("psi"));
-      return { el: L.el, az: NaN, range: L.range, h: h, mode: mode };
+      return { el: L.el, az: NaN, range: L.range, h: h, mode: mode, azAssumed: true };
     }
-    return { el: el, az: NaN, range: RF.slantRangeKm(h, el), h: h, mode: mode };
+    return { el: el, az: NaN, range: RF.slantRangeKm(h, el), h: h, mode: mode, azAssumed: true };
   }
 
   function losses(el, f) {
-    var la, lr, zen = NaN;
+    var la, lr, zen = NaN, warn = "";
     if ($("atmMode").value === "manual") {
       la = num("laMan"); lr = num("lrMan");
     } else {
-      var gas = RF.gaseousApprox(f, el);
+      var gas = RF.gaseousApprox(f, el, { stationHeightKm: num("hs") });
       zen = gas.zenithDb;
       la = gas.slantDb;
-      lr = RF.rainAttenP618({
-        fGHz: f, elDeg: el, rainRate001: num("r001"), stationHeightKm: num("hs"),
-        latDeg: num("lat"), percent: num("avail"), pol: $("polrf").value
-      });
+      warn = gas.warning || "";
+      lr = RF.rainAttenP618(rainOpts(el, f));
     }
     var lpol;
     if ($("polMode").value === "linear") lpol = RF.polLossLinearDb(num("tilt"));
     else if ($("polMode").value === "circular") lpol = RF.polLossCircularDb(num("ar1"), num("ar2"), true);
     else lpol = num("lpolMan");
-    return { la: la, lr: lr, lpol: lpol, zen: zen };
+    return { la: la, lr: lr, lpol: lpol, zen: zen, warn: warn };
+  }
+
+  function uplinkLosses(el) {
+    if ($("atmMode").value === "manual") return { la: num("laManUp"), lr: num("lrManUp") };
+    var f = num("fup");
+    var gas = RF.gaseousApprox(f, el, { stationHeightKm: num("hs") });
+    return { la: gas.slantDb, lr: RF.rainAttenP618(rainOpts(el, f)), warn: gas.warning || "" };
   }
 
   function required() {
@@ -266,9 +296,11 @@
     var fspl = RF.fsplDb(range, f * 1000);
     var loss = fspl + ls.la + ls.lr + num("lp") + ls.lpol;
     var cn0 = eirp - loss + num("gtr") - RF.K_DB;
-    var cn0up = NaN, cn0tot = cn0;
+    var cn0up = NaN, cn0tot = cn0, laUp = NaN, lrUp = NaN;
     if ($("bent").value === "on") {
-      var upLoss = RF.fsplDb(range, num("fup") * 1000) + ls.la + ls.lr;
+      var up = uplinkLosses(el);
+      laUp = up.la; lrUp = up.lr;
+      var upLoss = RF.fsplDb(range, num("fup") * 1000) + laUp + lrUp;
       var eirpUp = RF.eirpDbw(num("pup"), num("gtup"), 0, 0);
       cn0up = eirpUp - upLoss + num("gtrsat") - RF.K_DB;
       cn0tot = RF.combineCn0Db(cn0up, cn0);
@@ -277,7 +309,7 @@
     var ebn0 = cn0tot - 10 * Math.log10(rb);
     var cn = cn0tot - 10 * Math.log10(bw);
     var req = required();
-    return { eirp: eirp, fspl: fspl, la: ls.la, lr: ls.lr, lpol: ls.lpol, zen: ls.zen, loss: loss, cn0: cn0, cn0up: cn0up, cn0tot: cn0tot, ebn0: ebn0, cn: cn, req: req, margin: ebn0 - req, d: range };
+    return { eirp: eirp, fspl: fspl, la: ls.la, lr: ls.lr, lpol: ls.lpol, zen: ls.zen, laUp: laUp, lrUp: lrUp, loss: loss, cn0: cn0, cn0up: cn0up, cn0tot: cn0tot, ebn0: ebn0, cn: cn, req: req, margin: ebn0 - req, d: range, warn: ls.warn };
   }
 
   function mark(id, message) {
@@ -302,28 +334,55 @@
   }
 
   function validate() {
-    var ids = ["f", "h", "el", "p", "gt", "lp", "gtr", "bw", "rb", "lat", "lon", "satLon", "psi", "elMin", "obo", "lfeed", "laMan", "lrMan", "r001", "hs", "avail", "req", "impl", "lpolMan", "tilt", "ar1", "ar2", "fup", "pup", "gtup", "gtrsat", "inc"];
+    var ids = ["f", "h", "el", "p", "gt", "lp", "gtr", "bw", "rb", "lat", "lon", "satLon", "psi", "elMin", "obo", "lfeed", "laMan", "lrMan", "laManUp", "lrManUp", "r001", "hs", "avail", "req", "impl", "lpolMan", "tilt", "ar1", "ar2", "fup", "pup", "gtup", "gtrsat", "inc"];
     var ok = true;
     ids.forEach(function (id) {
       var v = num(id);
       if (!isFinite(v)) { mark(id, "Enter a number."); ok = false; }
       else mark(id, "");
     });
+    var hR = rainHeightOpt();
+    if ($("hRain").value !== "" && !isFinite(hR)) { mark("hRain", "Enter a number or leave blank."); ok = false; }
+    else mark("hRain", "");
     function need(id, test, message) {
       if (!isFinite(num(id))) return;
       if (!test) { mark(id, message); ok = false; }
     }
     need("p", num("p") > 0, "Power must be greater than zero.");
+    need("pup", num("pup") > 0, "Power must be greater than zero.");
     need("rb", num("rb") > 0, "Data rate must be greater than zero.");
     need("bw", num("bw") > 0, "Bandwidth must be greater than zero.");
     need("f", num("f") > 0, "Frequency must be greater than zero.");
+    need("fup", num("fup") > 0, "Frequency must be greater than zero.");
     need("h", num("h") > 0, "Altitude must be greater than zero.");
     need("lat", num("lat") >= -90 && num("lat") <= 90, "Latitude must be between -90 and 90.");
+    need("lon", num("lon") >= -180 && num("lon") <= 180, "Longitude must be between -180 and 180.");
+    need("satLon", num("satLon") >= -180 && num("satLon") <= 360, "Satellite longitude must be between -180 and 360.");
     need("elMin", num("elMin") > 0 && num("elMin") < 90, "Minimum elevation must be between 0 and 90.");
+    need("inc", num("inc") >= 0 && num("inc") <= 180, "Inclination must be between 0 and 180.");
+    need("psi", num("psi") >= 0 && num("psi") <= 180, "Central angle must be between 0 and 180.");
+    need("lp", num("lp") >= 0, "Loss must be zero or greater.");
+    need("obo", num("obo") >= 0, "Loss must be zero or greater.");
+    need("lfeed", num("lfeed") >= 0, "Loss must be zero or greater.");
+    need("laMan", num("laMan") >= 0, "Loss must be zero or greater.");
+    need("lrMan", num("lrMan") >= 0, "Loss must be zero or greater.");
+    need("laManUp", num("laManUp") >= 0, "Loss must be zero or greater.");
+    need("lrManUp", num("lrManUp") >= 0, "Loss must be zero or greater.");
+    need("lpolMan", num("lpolMan") >= 0, "Loss must be zero or greater.");
+    need("impl", num("impl") >= 0, "Loss must be zero or greater.");
+    need("ar1", num("ar1") >= 1, "Axial ratio must be at least 1.");
+    need("ar2", num("ar2") >= 1, "Axial ratio must be at least 1.");
+    need("hs", num("hs") >= 0, "Station height must be zero or greater.");
+    if (hR != null && isFinite(hR)) need("hRain", hR > 0, "Rain height must be greater than zero.");
     if ($("geomMode").value === "manual") need("el", num("el") > 0 && num("el") <= 90, "Elevation must be greater than 0 and at most 90.");
     if ($("atmMode").value === "computed") {
-      need("r001", num("r001") > 0, "Rain rate must be greater than zero.");
-      need("avail", num("avail") > 0 && num("avail") <= 5, "Availability must be greater than 0 and at most 5%.");
+      need("r001", num("r001") >= 0, "Rain rate must be zero or greater.");
+      need("avail", num("avail") >= 0.001 && num("avail") <= 5, "Annual exceedance must be from 0.001% to 5%.");
+      need("f", num("f") >= 1 && num("f") <= 350, "Computed gas mode covers 1 to 350 GHz. Use manual allowances outside that range.");
+      if (num("f") > 55) { mark("f", "Computed rain mode covers 1 to 55 GHz. Use manual allowances above 55 GHz."); ok = false; }
+      if ($("bent").value === "on") {
+        need("fup", num("fup") >= 1 && num("fup") <= 55, "Computed uplink rain covers 1 to 55 GHz. Use manual allowances outside that range.");
+      }
     }
     var g = geometry();
     if (!(g.range > 0) || g.el > 90 || (!(g.el > 0) && !passFollow)) {
@@ -387,7 +446,7 @@
     var a = RF.RE + num("h");
     var n = Math.sqrt(RF.MU / (a * a * a));
     var u = pass.u0 * Math.PI / 180 + n * t;
-    var sat = RF.circularOrbitEcef(a, num("inc") * Math.PI / 180, pass.raan * Math.PI / 180, u, 0);
+    var sat = RF.circularOrbitEcef(a, num("inc") * Math.PI / 180, pass.raan * Math.PI / 180, u, RF.gmstRad(t));
     return RF.lookFromSite(num("lat"), num("lon"), sat);
   }
 
@@ -403,14 +462,14 @@
     }
     var bestRaan = lon, bestEl = -999;
     for (var rd = -180; rd < 180; rd += 2) {
-      var sat = RF.circularOrbitEcef(a, incR, rd * Math.PI / 180, uGuess, 0);
+      var sat = RF.circularOrbitEcef(a, incR, rd * Math.PI / 180, uGuess, RF.gmstRad(0));
       var lk = RF.lookFromSite(lat, lon, sat);
       if (lk.el > bestEl) { bestEl = lk.el; bestRaan = rd; }
     }
     var u0Peak = uGuess * 180 / Math.PI;
     function elAt(t, raan, u0) {
       var uu = u0 * Math.PI / 180 + n * t;
-      return RF.lookFromSite(lat, lon, RF.circularOrbitEcef(a, incR, raan * Math.PI / 180, uu, 0)).el;
+      return RF.lookFromSite(lat, lon, RF.circularOrbitEcef(a, incR, raan * Math.PI / 180, uu, RF.gmstRad(t))).el;
     }
     var period = RF.orbitalPeriodS(h);
     var tRise = 0, tSet = 0;
@@ -441,7 +500,8 @@
       h: g.h, el: g.el,
       hudEl: g.el,
       hudRange: g.range,
-      hudAz: isFinite(g.az) ? g.az : null,
+      hudAz: g.az == null || !isFinite(g.az) ? null : g.az,
+      azAssumed: !!g.azAssumed,
       inc: num("inc"), elMin: num("elMin"),
       u0: follow ? pass.u0 : 0,
       raan: follow ? pass.raan : num("lon"),
@@ -465,7 +525,15 @@
     passFollow = true;
   }
 
-  function update() {
+  function finiteBudget(r) {
+    return r && ["eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "cn0tot", "ebn0", "cn", "req", "margin"].every(function (k) {
+      return isFinite(r[k]);
+    });
+  }
+
+  function update(opts) {
+    opts = opts || {};
+    var plots = opts.plots !== false;
     var g = validate();
     if (!g) {
       $("mt").textContent = "Invalid input. Previous results are stale until every field is valid.";
@@ -475,7 +543,7 @@
     if ($("geomMode").value !== "manual") $("el").value = g.el.toFixed(3);
     if ($("geomMode").value === "geo") $("h").value = String(RF.GEO_H);
     $("o_elc").textContent = f2(g.el);
-    $("o_azc").textContent = isFinite(g.az) ? f2(g.az) : "—";
+    $("o_azc").textContent = g.azAssumed ? "assumed bearing" : (g.az == null || !isFinite(g.az) ? "undefined" : f2(g.az));
     $("o_rng").textContent = f2(g.range);
     if (!(g.el > 0)) {
       last = { g: g, r: null };
@@ -484,21 +552,33 @@
       $("ms").className = "s no";
       $("mt").textContent = "The satellite is below the horizon at this pass time. Scrub back to the visible pass.";
       $("result").className = "result fail";
-      ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin", "reqo", "zen", "cn0up", "cn0tot"].forEach(function (k) {
+      ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin", "reqo", "zen", "laUp", "lrUp", "cn0up", "cn0tot"].forEach(function (k) {
         if ($("o_" + k)) $("o_" + k).textContent = "—";
       });
       updateEarth(g);
       return;
     }
     var r = budgetAt(g.el, g.range, num("f"));
+    if (!finiteBudget(r) || ($("bent").value === "on" && !(isFinite(r.cn0up) && isFinite(r.laUp) && isFinite(r.lrUp)))) {
+      $("mt").textContent = "A calculated result is not finite. Previous results are stale.";
+      $("ms").textContent = "STALE";
+      $("result").classList.add("stale");
+      document.body.classList.add("results-stale");
+      return;
+    }
     last = { g: g, r: r };
     ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin"].forEach(function (k) {
       $("o_" + k).textContent = f2(r[k]);
     });
     $("o_reqo").textContent = f2(r.req);
     $("o_zen").textContent = isFinite(r.zen) ? f2(r.zen) : "manual";
+    $("o_laUp").textContent = $("bent").value === "on" ? f2(r.laUp) : "—";
+    $("o_lrUp").textContent = $("bent").value === "on" ? f2(r.lrUp) : "—";
     $("o_cn0up").textContent = isFinite(r.cn0up) ? f2(r.cn0up) : "—";
     $("o_cn0tot").textContent = f2(r.cn0tot);
+    var warn = $("atmWarn");
+    if (r.warn) { warn.hidden = false; warn.textContent = r.warn; }
+    else { warn.hidden = true; warn.textContent = ""; }
     var ok = r.margin >= 0;
     $("mv").textContent = (r.margin >= 0 ? "+" : "") + f2(r.margin) + " dB";
     $("ms").textContent = ok ? "PASS" : "FAIL";
@@ -506,24 +586,28 @@
     $("mt").textContent = ok ? "Link closes: required Eb/N0 is met." : "Link does not close: Eb/N0 is below the required value.";
     $("result").className = "result" + (ok ? "" : " fail");
 
-    var pts = [];
-    for (var a = 5; a <= 90; a++) {
-      var range = $("geomMode").value === "manual" ? RF.slantRangeKm(g.h, a) : g.range;
-      if ($("geomMode").value !== "manual") range = RF.slantRangeKm(g.h, a);
-      pts.push([a, budgetAt(a, range, num("f")).margin]);
-    }
-    drawChart("plot", pts, "Elevation angle (deg)", "Link margin (dB)", 5, 90, g.el, r.margin, "read");
+    if (plots) {
+      var pts = [];
+      for (var a = 5; a <= 90; a++) {
+        var range = RF.slantRangeKm(g.h, a);
+        pts.push([a, budgetAt(a, range, num("f")).margin]);
+      }
+      drawChart("plot", pts, "Elevation angle (deg)", "Link margin (dB)", 5, 90, g.el, r.margin, "read");
 
-    var rp = [];
-    var ps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];
-    ps.forEach(function (p) {
-      var A = $("atmMode").value === "manual" ? num("lrMan") : RF.rainAttenP618({
-        fGHz: num("f"), elDeg: g.el, rainRate001: num("r001"), stationHeightKm: num("hs"),
-        latDeg: num("lat"), percent: p, pol: $("polrf").value
+      var rp = [];
+      var ps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];
+      ps.forEach(function (p) {
+        var A;
+        if ($("atmMode").value === "manual") A = num("lrMan");
+        else {
+          var ro = rainOpts(g.el, num("f"));
+          ro.percent = p;
+          A = RF.rainAttenP618(ro);
+        }
+        rp.push([p, A]);
       });
-      rp.push([p, A]);
-    });
-    drawChart("rainPlot", rp, "Percentage of year exceeded", "Rain attenuation (dB)", 0.001, 5, num("avail"), r.lr, "rainRead", true);
+      drawChart("rainPlot", rp, "Annual exceedance (%)", "Rain attenuation (dB)", 0.001, 5, num("avail"), r.lr, "rainRead", true);
+    }
     updateEarth(g);
   }
 
@@ -534,6 +618,9 @@
     $("geomMode").value = k === "leo" ? "leo" : "manual";
     $("atmMode").value = "manual";
     $("modcod").value = "manual";
+    $("bent").value = "off";
+    $("polMode").value = "manual";
+    $("hRain").value = "";
     update();
   }
 
@@ -593,7 +680,8 @@
     });
     earth.onTick = function (t) {
       if (!passFollow) return;
-      if (t >= pass.duration) {
+      var ended = t >= pass.duration;
+      if (ended) {
         t = pass.duration;
         earth.setTime(t);
         earth.play(false);
@@ -601,10 +689,8 @@
       }
       $("scrub").value = String(Math.round(t));
       $("scrubRead").textContent = "t = " + Math.round(t) + " s";
-      if (!earth._budgetAt || performance.now() - earth._budgetAt > 180) {
-        earth._budgetAt = performance.now();
-        update();
-      }
+      update({ plots: ended || !earth._plotAt || performance.now() - earth._plotAt > 180 });
+      if (!earth._plotAt || performance.now() - earth._plotAt > 180 || ended) earth._plotAt = performance.now();
     };
   }
 

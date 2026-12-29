@@ -106,13 +106,15 @@
       render();
     }
     function draw(opts) {
-      var limit = Math.min(90, opts.planar ? Math.abs(opts.scanDeg) + 3.6*opts.hpbwDeg : 3.15*opts.hpbwDeg);
+      var beam = opts.hpbwDeg > 0 ? opts.hpbwDeg : 20;
+      var limit = Math.min(90, opts.planar ? Math.abs(opts.scanDeg) + 3.6*beam : 3.15*beam);
       if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
       mesh = new THREE.Mesh(buildMesh(opts, limit), material);
       scene.add(mesh);
+      var beamText = opts.hpbwDeg > 0 ? opts.hpbwDeg.toFixed(3) + '°' : 'no half-power crossing';
       hud.innerHTML = '<strong>' + opts.title + '</strong><span>Rim ' + Number(limit.toPrecision(3)) + '°' +
-        (opts.planar ? ' · Scan ' + opts.scanDeg + '° at φ ' + opts.scanPhiDeg + '°' :
-          ' · Half-power width ' + opts.hpbwDeg.toFixed(3) + '°') + '</span>';
+        (opts.planar ? ' · Scan ' + opts.scanDeg + '° at φ ' + opts.scanPhiDeg + '° · Scan-plane width ' + beamText :
+          ' · Half-power width ' + beamText) + '</span>';
       render();
     }
     controls.addEventListener('change', render);

@@ -10,7 +10,7 @@
     var controls = new THREE.OrbitControls(camera, canvas);
     controls.minDistance = 8;
     controls.maxDistance = 100;
-    var w, h, site, sat, horizon, elevation, range, footprint, orbit, satName;
+    var w, h, site, sat, satTrue, horizon, elevation, range, footprint, orbit, satName;
     var state, frameKey, time = 0, speed = 20, playing = false, visible = true, raf, last;
     var motion = matchMedia('(prefers-reduced-motion: reduce)');
     hud.innerHTML = '<span>Elevation <b></b></span> <span>Azimuth <b></b></span> ' +
@@ -18,15 +18,11 @@
     var values = hud.querySelectorAll('b');
 
     function destination(lat, lon, bearingDeg, centralDeg) {
-      var lat1 = lat * Math.PI / 180, lon1 = lon * Math.PI / 180;
-      var br = bearingDeg * Math.PI / 180, d = centralDeg * Math.PI / 180;
-      var lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(br));
-      var lon2 = lon1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
-      return { lat: lat2 * 180 / Math.PI, lon: lon2 * 180 / Math.PI };
+      return RF.destinationLatLon(lat, lon, bearingDeg, centralDeg);
     }
 
     function orbitPoint(s, u) {
-      return RF.circularOrbitEcef(RE + s.h, s.inc * rad, s.raan * rad, u, 0);
+      return RF.circularOrbitEcef(RE + s.h, s.inc * rad, s.raan * rad, u, RF.gmstRad(time));
     }
 
     function satellite(s) {
@@ -130,6 +126,17 @@
       g.restore();
     }
 
+    function elevationArc(up, horiz, radius) {
+      var pts = [], i, a, n = 28;
+      for (i = 0; i <= n; i++) {
+        a = elevation * i / n * rad;
+        pts.push(site.clone()
+          .addScaledVector(horiz, radius * Math.cos(a))
+          .addScaledVector(up, radius * Math.sin(a)));
+      }
+      return pts;
+    }
+
     function annotate() {
       var a = view.project(site), b = view.project(sat);
       var gold = '#ffcf60', blue = '#92e2ff';
@@ -137,29 +144,39 @@
       var low = state.h <= 5000, phone = w < 600;
       var sign = dx >= 0 ? 1 : -1;
       if (view.visible(site) && view.visible(sat)) {
-        var base = view.project(site.clone().add(horizon));
-        var start = Math.atan2(base.y-a.y, base.x-a.x);
-        var end = Math.atan2(dy, dx);
-        var angle = Math.atan2(Math.sin(end-start), Math.cos(end-start));
-        function at(t, r) { return {x:a.x+r*Math.cos(t), y:a.y+r*Math.sin(t)}; }
+        var up = site.clone().normalize();
+        var horiz = satTrue.clone().sub(site).projectOnPlane(up);
+        if (horiz.lengthSq() < 1e-12) horiz = horizon.clone();
+        else horiz.normalize();
         if (elevation > 0) {
-          var r = Math.min(phone ? 41 : 68, Math.max(24, length*0.58));
+          var rWorld = (low ? 0.10 : 0.28) * (phone ? 0.82 : 1);
+          var arc = elevationArc(up, horiz, rWorld);
+          var horizonPt = site.clone().addScaledVector(horiz, rWorld * 1.55);
           g.setLineDash([5, 4]);
-          line(a, at(start, r*1.55), gold, 1.5);
-          if (length < r) line(b, at(end, r), blue, 1);
+          if (view.visible(horizonPt)) line(a, view.project(horizonPt), gold, 1.5);
           g.setLineDash([]);
-          g.beginPath(); g.moveTo(a.x, a.y);
-          g.arc(a.x, a.y, r, start, start+angle, angle<0);
-          g.fillStyle = '#ffc44638'; g.fill();
-          g.beginPath(); g.arc(a.x, a.y, r, start, start+angle, angle<0);
-          g.strokeStyle = gold; g.lineWidth = 3; g.stroke();
-          var pos = at(start+angle/2, r+30);
-          label(pos, elevation.toFixed(1)+'°', gold, low ? sign*16 : phone ? 25 : 12, low ? 21 : 0);
+          var projected = [];
+          arc.forEach(function (v) { if (view.visible(v)) projected.push(view.project(v)); });
+          if (projected.length > 1) {
+            g.beginPath();
+            g.moveTo(a.x, a.y);
+            projected.forEach(function (p) { g.lineTo(p.x, p.y); });
+            g.closePath();
+            g.fillStyle = '#ffc44638'; g.fill();
+            g.beginPath();
+            g.moveTo(projected[0].x, projected[0].y);
+            for (var i = 1; i < projected.length; i++) g.lineTo(projected[i].x, projected[i].y);
+            g.strokeStyle = gold; g.lineWidth = 3; g.stroke();
+            var mid = projected[Math.floor(projected.length / 2)];
+            label(mid, elevation.toFixed(1)+'°', gold, low ? sign*16 : phone ? 25 : 12, low ? 21 : 0);
+          }
         }
         if (elevation <= 0) g.setLineDash([5,5]);
         line(a,b,'#06264499',5); line(a,b,'#e5f9ff',2);
         g.setLineDash([]);
         if (length > 205) {
+          var end = Math.atan2(dy, dx);
+          function at(t, r) { return {x:a.x+r*Math.cos(t), y:a.y+r*Math.sin(t)}; }
           var offset = sign * (23 + 36*Math.abs(dy/length));
           label(at(end,length*0.65), range.toFixed(0)+' km', '#ecf8ff', dy/length*offset, -dx/length*offset);
         }
@@ -189,9 +206,9 @@
       w = canvas.clientWidth; h = canvas.clientHeight;
       var pos = satellite(s), look = RF.lookFromSite(s.lat, s.lon, pos);
       site = world(RF.ecef(s.lat, s.lon, RE));
-      sat = world(pos);
-      var sub = sat.clone().normalize();
-      horizon = tangent(sat, site);
+      satTrue = world(pos);
+      sat = satTrue.clone();
+      horizon = tangent(satTrue, site);
       // Shorten only the drawn segment, not its direction or the coverage cap.
       if (s.h > 8000) {
         var link = sat.clone().sub(site).clampLength(0, w < 600 ? 1.45 : 2.45);
@@ -200,8 +217,10 @@
       satName = s.mode === 'geo' ? 'GEO' : s.mode === 'leo' ? 'LEO' : 'Satellite';
       elevation = s.followOrbit ? look.el : s.hudEl;
       range = s.followOrbit ? look.range : s.hudRange;
-      var az = s.hudAz == null || s.followOrbit ? look.az : s.hudAz;
+      var az = s.followOrbit ? look.az : (s.hudAz == null ? look.az : s.hudAz);
+      var assumed = !s.followOrbit && s.mode !== 'geo';
       var central = RF.footprintCentralAngle(s.h, s.elMin);
+      var sub = satTrue.clone().normalize();
       var axis = tangent(new V(0,1,0), sub), side = axis.clone().cross(sub);
       footprint = [];
       for (var i = 0; i <= 360; i++) {
@@ -212,17 +231,18 @@
       var key = [s.mode,s.h,s.lat,s.lon,s.followOrbit,s.raan,s.inc,s.followOrbit ? '' : s.el,s.satLon].join('/');
       if (frameKey !== key) {
         frameKey = key;
-        orbit = null;
-        if (s.followOrbit) {
-          orbit = [];
-          for (var k=0; k<=360; k++) orbit.push(world(orbitPoint(s,k*rad)));
-        }
         fit();
       }
+      orbit = null;
+      if (s.followOrbit) {
+        orbit = [];
+        for (var k=0; k<=360; k++) orbit.push(world(orbitPoint(s,k*rad)));
+      }
       values[0].textContent = elevation.toFixed(2)+'°';
-      values[1].textContent = az.toFixed(1)+'°';
+      if (az == null || !isFinite(az)) values[1].textContent = assumed ? 'assumed bearing' : 'undefined';
+      else values[1].textContent = (assumed ? 'assumed ' : '') + az.toFixed(1)+'°';
       values[2].textContent = range.toFixed(2)+' km';
-      hud.lastElementChild.textContent = '◯  Footprint at '+s.elMin+'° min elevation';
+      hud.lastElementChild.textContent = 'Footprint at '+s.elMin+'° min elevation';
       render();
       return look;
     }

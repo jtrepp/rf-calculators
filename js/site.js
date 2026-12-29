@@ -132,7 +132,10 @@
       if (el.type !== "number" && el.tagName !== "INPUT") return;
       if (el.type !== "number") return;
       var raw = String(el.value).trim();
-      if (raw === "" || !isFinite(Number(raw))) {
+      if (el.hasAttribute("data-optional") && raw === "") {
+        fieldMessage(el, "");
+        el.removeAttribute("data-site-invalid");
+      } else if (raw === "" || !isFinite(Number(raw))) {
         fieldMessage(el, "Enter a number.");
         bad = true;
       } else if (el.getAttribute("data-site-invalid") === "1") {
@@ -141,7 +144,9 @@
       } else if (el.classList.contains("invalid")) {
         bad = true;
       }
-      if (raw === "" || !isFinite(Number(raw))) el.setAttribute("data-site-invalid", "1");
+      if (!(el.hasAttribute("data-optional") && raw === "") && (raw === "" || !isFinite(Number(raw)))) {
+        el.setAttribute("data-site-invalid", "1");
+      }
     });
     document.body.classList.toggle("results-stale", bad);
     var note = $("staleNote");

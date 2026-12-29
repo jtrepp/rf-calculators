@@ -9,14 +9,16 @@
   }
   var camera = view.camera, g = view.ctx, world = RFGlobe.world;
   var a = RF.RE + 550, inc = 53 * Math.PI / 180, n = Math.sqrt(RF.MU / (a*a*a));
-  var satellites = [];
+  var satellites = [], tracks = [];
   for (var p = 0; p < 4; p++) {
     var raan = p * Math.PI / 2, track = [];
     for (var k = 0; k <= 240; k++) {
       track.push(world(RF.circularOrbitEcef(a, inc, raan, 2*Math.PI*k/240, 0)));
     }
-    view.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(track),
-      new THREE.LineBasicMaterial({color: 0xaceaff, transparent: true, opacity: 0.64})));
+    var line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(track),
+      new THREE.LineBasicMaterial({color: 0xaceaff, transparent: true, opacity: 0.64}));
+    view.scene.add(line);
+    tracks.push({raan: raan, line: line});
     for (var s = 0; s < 6; s++) {
       satellites.push({raan: raan, u: 2*Math.PI*s/6 + p*0.2});
     }
@@ -42,19 +44,33 @@
     view.marker(sat, '#ffda84', 4*scale, false);
   }
 
+  function orbitTrack(raan, gmst) {
+    var track = [];
+    for (var k = 0; k <= 240; k++) {
+      track.push(world(RF.circularOrbitEcef(a, inc, raan, 2*Math.PI*k/240, gmst)));
+    }
+    return track;
+  }
+
   function draw(t) {
     var w = canvas.clientWidth, h = canvas.clientHeight, scale = Math.min(1, w / 450);
     var radius = Math.min(w, h) * 0.415;
+    var simT = t * 6;
+    var gmst = RF.gmstRad(simT);
     camera.aspect = w / h;
     camera.fov = 2 * Math.atan(h / (2*radius*32)) * 180 / Math.PI;
     camera.position.copy(world(RF.ecef(22 + 5*Math.sin(t*0.067), -90 + 16*Math.sin(t*0.051), RF.RE*32)));
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
+    tracks.forEach(function (tr) {
+      tr.line.geometry.dispose();
+      tr.line.geometry = new THREE.BufferGeometry().setFromPoints(orbitTrack(tr.raan, gmst));
+    });
     view.render();
     var best, elevation = 5;
     // Start during a visible pass and advance the constellation at 6x.
     satellites.forEach(function (sat) {
-      var pos = RF.circularOrbitEcef(a, inc, sat.raan, sat.u + 29*Math.PI/180 + n*t*6, 0);
+      var pos = RF.circularOrbitEcef(a, inc, sat.raan, sat.u + 29*Math.PI/180 + n*simT, gmst);
       var v = world(pos);
       if (!view.visible(v)) return;
       var point = view.project(v);

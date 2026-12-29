@@ -91,7 +91,7 @@
 <div data-fig="pgl" data-h="360" data-cap="<b>Figure 7.</b> Largest element spacing that avoids a grating lobe, as a function of scan angle."></div>
 
 <h2><span>5</span>Planar array</h2>
-<p class="cap">A rectangular lattice steered in polar angle from broadside. Scan loss includes the projected-aperture cosine and the element factor. Beamwidth broadens as the scan leaves broadside.</p>
+<p class="cap">A rectangular lattice steered in polar angle from broadside. Scan loss includes the projected-aperture cosine and the element factor. Scan-plane beamwidth is measured from the actual array response, including scan azimuth. Negative cut angles use φs + 180°.</p>
 <div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r3"></tbody></table></div>
 <div data-fig="pp" data-h="400" data-cap="<b>Figure 8.</b> Principal-plane cut of the planar array through the scan direction."></div>
 
@@ -113,7 +113,8 @@
 <ul class="as">
 <li>Reflector pattern uses the radiation integral of a circular aperture; no blockage or surface-error pattern beyond the efficiency factor.</li>
 <li>The linear array is the original one-dimensional model. The planar array is a separable rectangular lattice of the same element factor.</li>
-<li>Scan loss uses projected aperture plus a cos^q element factor. Mutual coupling is ignored.</li>
+<li>Scan loss uses projected aperture plus a cos^q element factor. Mutual coupling is ignored. At 90° the ideal scan-loss model diverges and is shown as infinite.</li>
+<li>Array half-power beamwidth is found from the first actual crossings of the sampled pattern. If a crossing does not exist before endfire, the page reports an incomplete beam.</li>
 <li>Pattern limits are floored at −60 dB for display.</li>
 </ul>
 <ol class="ref">
@@ -196,14 +197,16 @@ function build(){
  $("tb").innerHTML=h;
 }
 function planarCutDb(S,a){
- var afv=RF.planarArrayFactor(S.nx,S.ny,S.dx,S.dy,Math.abs(a),a<0?180:S.phi0,S.scan,S.phi0);
+ var afv=RF.planarScanFactor(S.nx,S.ny,S.dx,S.dy,a,S.scan,S.phi0);
  var elem=Math.cos(a*D2R);
  return Math.max(-40,dbf(afv)+(elem>0?S.qp*20*Math.log10(elem):-40));
 }
+function fmtAngle(x){return x==null||!isFinite(x)?"No crossing in forward hemisphere":f3(x);}
+function fmtDb(x){return !isFinite(x)?"∞":f2(x);}
 function drawPolar(p,dl,S,hp){
  // Both cuts share a dB scale. Only the angular mapping changes in the inset.
- var m=dishMetrics(p), nl=Math.asin(Math.min(1,m.n1/(PI*dl)))*R2D;
- var zoom=Math.min(18,Math.max(4*hp,2.4*nl));
+ var m=dishMetrics(p), nlRad=RF.apertureNullRad(p,S.D,S.f), nl=nlRad==null?Math.max(hp||8,8):nlRad*R2D;
+ var zoom=Math.min(18,Math.max(4*(hp||8),2.4*nl));
  function cut(id,limit,inset){
   var s=$(id); s.innerHTML='';
   var cx=260,cy=inset?284:244,R=192;
@@ -217,7 +220,7 @@ function drawPolar(p,dl,S,hp){
    var r=rad(db);
    s.appendChild(E('path',{d:'M'+(cx-r)+' '+cy+'a'+r+' '+r+' 0 0 1 '+2*r+' 0',fill:'none',stroke:stroke,'stroke-dasharray':dash||'none','stroke-width':1.5}));
   }
-  if(inset)text(cx,30,'Boresight detail · '+f3(hp)+'° half-power width');
+  if(inset)text(cx,30,'Boresight detail · '+(hp==null?'no half-power crossing':f3(hp)+'° half-power width'));
   [-30,-20,-10,0].forEach(function(db){arc(db,db===0?'var(--mut)':'var(--rule)')});
   if(inset)arc(-3,'var(--bad)','6 5');
   for(var i=-3;i<=3;i++){
@@ -236,7 +239,7 @@ function drawPolar(p,dl,S,hp){
   }
   curve(function(a){return planarCutDb(S,a)},'var(--acc2)',true);
   curve(function(a){return dish(p,dl,a)},'var(--acc)',false);
-  if(inset && hp/2<=limit){
+  if(inset && hp!=null && hp/2<=limit){
    [-hp/2,hp/2].forEach(function(a){
     var q=point(a,rad(dish(p,dl,a)));
     s.appendChild(E('circle',{cx:q[0],cy:q[1],r:5.5,fill:'var(--bad)',stroke:'var(--plot)','stroke-width':2}));
@@ -253,7 +256,8 @@ function init3d(){
 function draw3d(p,dl,S,hp){
  if(!pat3d||!lastPat)return;
  var planar=patKind==="planar";
- var hpbw=planar?Math.max(0.4,0.886/(S.nx*S.dx)*R2D/Math.max(0.2,Math.cos(S.scan*D2R))):hp;
+ var planarBw=planar?RF.planarScanHalfPower(S.nx,S.ny,S.dx,S.dy,S.scan,S.phi0,S.qp):null;
+ var hpbw=planar?(planarBw.complete?planarBw.width:null):hp;
  pat3d.draw({
   title:planar?"Planar array, steered":"Reflector",
   planar:planar, hpbwDeg:hpbw,
@@ -276,20 +280,20 @@ function setPatKind(kind){
 }
 function drawPointing(hp,p,D,f){
  var delta=+$("delta").value;
- var gLoss=RF.pointingLossGaussDb(delta,hp);
+ var gLoss=hp==null?NaN:RF.pointingLossGaussDb(delta,hp);
  var tLoss=RF.aperturePointingLossDb(p,D,f,delta);
- $("deltaRead").textContent="δ = "+delta.toFixed(2)+"°    Gaussian "+gLoss.toFixed(2)+" dB    aperture "+tLoss.toFixed(2)+" dB";
+ $("deltaRead").textContent="δ = "+delta.toFixed(2)+"°    Gaussian "+(isFinite(gLoss)?gLoss.toFixed(2):"—")+" dB    aperture "+tLoss.toFixed(2)+" dB";
  rowsTable("r4",[
-  {c:["Half-power beamwidth",f3(hp),"deg"],k:["","num","unit"]},
-  {c:["Gaussian loss 12 (δ/θ)²",f2(gLoss),"dB"],k:["","num","unit"]},
+  {c:["Half-power beamwidth",fmtAngle(hp),"deg"],k:["","num","unit"]},
+  {c:["Gaussian loss 12 (δ/θ)²",isFinite(gLoss)?f2(gLoss):"—","dB"],k:["","num","unit"]},
   {c:["True circular-aperture loss",f2(tLoss),"dB"],k:["","num","unit"],cls:"key"},
-  {c:["Difference, aperture − Gaussian",f2(tLoss-gLoss),"dB"],k:["","num","unit"]}
+  {c:["Difference, aperture − Gaussian",isFinite(gLoss)?f2(tLoss-gLoss):"—","dB"],k:["","num","unit"]}
  ]);
  var s=$('pointVis');s.innerHTML='';
  var narrow=s.clientWidth<600, W=narrow?360:840, H=narrow?386:248;
  s.setAttribute('viewBox','0 0 '+W+' '+H);
  var cx=narrow?180:204,cy=124;
- var scale=100/Math.max(hp*.78,delta*1.08), r=hp*scale/2;
+ var scale=100/Math.max((hp||8)*.78,delta*1.08), r=(hp||0)*scale/2;
  var target=cx+delta*scale;
  function line(x1,y1,x2,y2,color,dash){
   s.appendChild(E('line',{x1:x1,y1:y1,x2:x2,y2:y2,stroke:color,'stroke-width':1.6,'stroke-dasharray':dash||'none'}));
@@ -316,37 +320,55 @@ function drawPointing(hp,p,D,f){
  label(target,cy-36,'δ','var(--bad)');
  var left=narrow?22:396,right=narrow?338:792,y=narrow?258:66;
  if(!narrow)line(350,32,350,H-32,'var(--rule)');
- [['Half-power radius',f3(hp/2)+'°','var(--acc2)'],['Pointing offset δ',delta.toFixed(2)+'°','var(--bad)'],['Gaussian loss',f2(gLoss)+' dB','var(--ink)'],['Aperture loss',f2(tLoss)+' dB','var(--ink)']].forEach(function(row,i){
+ [['Half-power radius',hp==null?'none':f3(hp/2)+'°','var(--acc2)'],['Pointing offset δ',delta.toFixed(2)+'°','var(--bad)'],['Gaussian loss',isFinite(gLoss)?f2(gLoss)+' dB':'—','var(--ink)'],['Aperture loss',f2(tLoss)+' dB','var(--ink)']].forEach(function(row,i){
   var yy=y+i*(narrow?35:41);
   label(left,yy,row[0],row[2]);label(right,yy,row[1],row[2],true);
   if(i<3)line(left,yy+11,right,yy+11,'var(--rule)');
  });
 }
+function validAntenna(S){
+ if(!okNums(S,ids)) return false;
+ if(!(S.D>0)||!(S.f>0)||!(S.eta>0)||S.eta>1) return false;
+ if(S.p!==Math.round(S.p)||S.p<0||S.p>3) return false;
+ if(S.N!==Math.round(S.N)||S.N<2) return false;
+ if(!(S.dl>0)||S.th0<-90||S.th0>90||S.q<0||!(S.amax>0)||S.amax>90) return false;
+ if(S.nx!==Math.round(S.nx)||S.ny!==Math.round(S.ny)||S.nx<2||S.ny<2) return false;
+ if(!(S.dx>0)||!(S.dy>0)||S.scan<0||S.scan>90||S.qp<0) return false;
+ if(!isFinite(S.phi0)) return false;
+ return true;
+}
 function run(){
  var S=readIds(ids);
- if(!okNums(S,ids)||S.D<=0||S.f<=0||S.N<2||S.dl<=0||S.nx<2||S.ny<2){
+ if(!validAntenna(S)){
   document.body.classList.add("results-stale");
   return;
  }
  document.body.classList.remove("results-stale");
- var p=Math.max(0,Math.min(3,Math.round(S.p)));
+ var p=Math.round(S.p);
  var l=299792458/(S.f*1e9),dl=S.D/l,m=dishMetrics(p),m0=dishMetrics(0);
- var hp=2*Math.asin(Math.min(1,m.hU/(PI*dl)))*R2D,nl=Math.asin(Math.min(1,m.n1/(PI*dl)))*R2D,G=dishGainDb(S.D,S.f,S.eta,p);
- var hp0=2*Math.asin(Math.min(1,m0.hU/(PI*dl)))*R2D;
+ var hpRad=RF.apertureHpbwRad(p,S.D,S.f), nlRad=RF.apertureNullRad(p,S.D,S.f);
+ var hp=hpRad==null?null:hpRad*R2D, nl=nlRad==null?null:nlRad*R2D, G=dishGainDb(S.D,S.f,S.eta,p);
+ var hp0Rad=RF.apertureHpbwRad(0,S.D,S.f), hp0=hp0Rad==null?null:hp0Rad*R2D;
+ if(!isFinite(G)||!isFinite(m.sll)){
+  document.body.classList.add("results-stale");
+  return;
+ }
  rowsTable("r1",[
   {c:["Wavelength","λ",f3(l*100),"cm"],k:["","sym","num","unit"]},
   {c:["Aperture in wavelengths","D/λ",f1(dl),"–"],k:["","sym","num","unit"]},
   {c:["Taper efficiency","ηt",f3(taperEff(p)),"–"],k:["","sym","num","unit"]},
   {c:["Gain","G",f2(G),"dBi"],k:["","sym","num","unit"],cls:"key"},
-  {c:["Half-power beamwidth","θ3dB",f3(hp),"deg"],k:["","sym","num","unit"],cls:"key"},
+  {c:["Half-power beamwidth","θ3dB",fmtAngle(hp),"deg"],k:["","sym","num","unit"],cls:"key"},
+  {c:["First-null angle","",fmtAngle(nl),"deg"],k:["","sym","num","unit"]},
   {c:["First sidelobe level","SLL",f1(m.sll),"dB"],k:["","sym","num","unit"],cls:"key"},
-  {c:["Uniform reference beamwidth","",f3(hp0),"deg"],k:["","sym","num","unit"]},
+  {c:["Uniform reference beamwidth","",fmtAngle(hp0),"deg"],k:["","sym","num","unit"]},
   {c:["Uniform reference sidelobe","",f1(m0.sll),"dB"],k:["","sym","num","unit"]}
  ]);
- var tm=Math.max(2.5*nl,4*hp),N=720,xs=[],y1=[],y0=[];
+ var tm=Math.min(90,Math.max(2.5*(nl||8),4*(hp||8))),N=720,xs=[],y1=[],y0=[];
  for(var i=0;i<=N;i++){var t=-tm+2*tm*i/N;xs.push(t);y1.push(Math.max(-60,dish(p,dl,t)));y0.push(Math.max(-60,dish(0,dl,t)))}
- plot("pd",{x:[-tm,tm],y:[-60,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:xs,y:y1,color:ACC,name:"taper p = "+p,w:2},{x:xs,y:y0,color:"#8a8a82",name:"uniform (Airy)",dash:"6 4",w:1.5}],hl:[{y:-3}],marks:[{x:hp/2,y:-3.01},{x:-hp/2,y:-3.01}]});
- var tz=Math.max(2*hp,0.5),zx=[],zy=[],zy0=[];
+ var marks=hp==null?[]:[{x:hp/2,y:-3.01},{x:-hp/2,y:-3.01}];
+ plot("pd",{x:[-tm,tm],y:[-60,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:xs,y:y1,color:ACC,name:"taper p = "+p,w:2},{x:xs,y:y0,color:"#8a8a82",name:"uniform (Airy)",dash:"6 4",w:1.5}],hl:[{y:-3}],marks:marks});
+ var tz=Math.min(90,Math.max(2*(hp||8),0.5)),zx=[],zy=[],zy0=[];
  for(i=0;i<=300;i++){t=-tz+2*tz*i/300;zx.push(t);zy.push(Math.max(-40,dish(p,dl,t)));zy0.push(Math.max(-40,dish(0,dl,t)))}
  plot("pz",{x:[-tz,tz],y:[-40,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:zx,y:zy,color:ACC,name:"taper p = "+p},{x:zx,y:zy0,color:"#8a8a82",name:"uniform",dash:"6 4"}],hl:[{y:-3}]});
  var gx=[],gy=[];for(var d=0.3;d<=6.001;d+=0.05){gx.push(d);gy.push(dishGainDb(d,S.f,S.eta,p))}
@@ -355,27 +377,28 @@ function run(){
  plot("pf",{x:[0,40],y:[niceMin(fy[0]),niceMax(fy[fy.length-1])],xl:"Frequency (GHz)",yl:"Gain (dBi)",xs:"f (GHz)",series:[{x:fx,y:fy,color:ACC,name:"G(f)",w:2}],marks:[{x:S.f,y:G}]});
  var am=S.amax,ax=[],ay=[],ay2=[];
  for(i=0;i<=900;i++){t=-am+2*am*i/900;ax.push(t);ay.push(Math.max(-60,arr(S.N,S.dl,t,S.th0,S.q)));ay2.push(Math.max(-60,dbf(af(S.N,S.dl,t,S.th0))))}
- var gd=gratingD(S.th0),gl=S.dl>gd;
- var fA=function(th){return dbf(af(S.N,S.dl,th,S.th0))+3.0103};
- var hi=bisect(fA,S.th0+1e-4,Math.min(89.9,S.th0+20)),lo=bisect(fA,Math.max(-89.9,S.th0-20),S.th0-1e-4),bw=hi-lo;
- var scanloss=-20*S.q*Math.log10(Math.max(1e-6,Math.cos(S.th0*D2R)));
+ var gd=gratingD(S.th0),gl=RF.gratingLobeVisible(S.dl,S.th0);
+ var ulaBw=RF.ulaHalfPower(S.N,S.dl,S.th0);
+ var bwText=ulaBw.complete?f2(ulaBw.width):(ulaBw.lo==null&&ulaBw.hi==null?"No crossing in forward hemisphere":"Endfire-limited; one half-power crossing");
+ var scanloss=Math.abs(S.th0)>=90?Infinity:-20*S.q*Math.log10(Math.cos(S.th0*D2R));
  rowsTable("r2",[
-  {c:["Half-power beamwidth at scan","θ3dB",f2(bw),"deg"],k:["","sym","num","unit"],cls:"key"},
+  {c:["Half-power beamwidth at scan","θ3dB",bwText,"deg"],k:["","sym","num","unit"],cls:"key"},
   {c:["Broadside approximation 0.886 λ/(N d)","",f2(0.886/(S.N*S.dl)*R2D),"deg"],k:["","sym","num","unit"]},
-  {c:["Element-pattern scan loss","",f2(scanloss),"dB"],k:["","sym","num","unit"]},
+  {c:["Element-pattern scan loss","",fmtDb(scanloss),"dB"],k:["","sym","num","unit"]},
   {c:["Grating lobe in visible space?", "", gl?"YES":"NO", ""],k:["","sym","num","unit"]}
  ]);
  plot("pa",{x:[-am,am],y:[-60,0],xl:"Angle from broadside (deg)",yl:"Pattern (dB)",xs:"angle (deg)",series:[{x:ax,y:ay,color:ACC,name:"array × element"},{x:ax,y:ay2,color:"#8a8a82",name:"array factor",dash:"6 4"}],vl:[{x:S.th0}],hl:[{y:-3}]});
  var cx=[],cy=[];for(t=0;t<=90;t++){cx.push(t);cy.push(gratingD(t))}
  plot("pgl",{x:[0,90],y:[0.4,1.0],xl:"Scan angle (deg)",yl:"Maximum d/λ",xs:"scan (deg)",series:[{x:cx,y:cy,color:ACC,name:"limit",w:2}]});
  var px=[],py=[];
- for(i=0;i<=360;i++){var ang=-90+180*i/360;var val=RF.planarArrayFactor(S.nx,S.ny,S.dx,S.dy,Math.abs(ang),ang<0?180:S.phi0,S.scan,S.phi0);var elem=Math.cos(ang*D2R);px.push(ang);py.push(Math.max(-60,dbf(val)+(elem>0?S.qp*20*Math.log10(elem):-40)))}
+ for(i=0;i<=360;i++){var ang=-90+180*i/360;var val=RF.planarScanFactor(S.nx,S.ny,S.dx,S.dy,ang,S.scan,S.phi0);var elem=Math.cos(ang*D2R);px.push(ang);py.push(Math.max(-60,dbf(val)+(elem>0?S.qp*20*Math.log10(elem):-40)))}
  var pScanLoss=RF.planarScanLossDb(S.scan,S.qp);
- var pBw=0.886/(S.nx*S.dx)*R2D/Math.max(0.2,Math.cos(S.scan*D2R));
+ var pBw=RF.planarScanHalfPower(S.nx,S.ny,S.dx,S.dy,S.scan,S.phi0,S.qp);
+ var pBwText=pBw.complete?f2(pBw.width):(pBw.lo==null&&pBw.hi==null?"No crossing in forward hemisphere":"Endfire-limited; one half-power crossing");
  rowsTable("r3",[
-  {c:["Planar scan loss, projected aperture + element",f2(pScanLoss),"dB"],k:["","num","unit"],cls:"key"},
+  {c:["Planar scan loss, projected aperture + element",fmtDb(pScanLoss),"dB"],k:["","num","unit"],cls:"key"},
   {c:["Broadside beamwidth, x plane, 0.886 λ/(Nx dx)",f2(0.886/(S.nx*S.dx)*R2D),"deg"],k:["","num","unit"]},
-  {c:["Scan-broadened beamwidth, approx.",f2(pBw),"deg"],k:["","num","unit"]},
+  {c:["Scan-plane half-power beamwidth",pBwText,"deg"],k:["","num","unit"]},
   {c:["Projected-aperture directivity factor cos θs",f3(Math.cos(S.scan*D2R)),"–"],k:["","num","unit"]}
  ]);
  plot("pp",{x:[-90,90],y:[-60,0],xl:"Angle in the scan plane (deg)",yl:"Pattern (dB)",xs:"angle (deg)",series:[{x:px,y:py,color:ACC,name:"planar array",w:2}],vl:[{x:S.scan}],hl:[{y:-3}]});

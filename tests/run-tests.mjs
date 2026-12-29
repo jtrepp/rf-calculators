@@ -1,9 +1,13 @@
 /* Node tests for js/rf-math.js. No dependencies.
    Run: node tests/run-tests.mjs */
 import RF from "../js/rf-math.js";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 var failed = 0;
 var passed = 0;
+var root = path.dirname(fileURLToPath(import.meta.url));
 
 function check(name, cond, detail) {
   if (cond) {
@@ -18,64 +22,90 @@ function near(name, got, exp, tol) {
   check(name, Math.abs(got - exp) <= tol, "got " + got + " expected " + exp + " ± " + tol);
 }
 
-/* FSPL: 20 log10(38000) + 20 log10(12000) + 32.44 = 205.619 dB, quoted as ~205.6 dB. */
-near("FSPL 12 GHz at 38000 km", RF.fsplDb(38000, 12000), 205.6, 0.05);
+near("FSPL constant from the speed of light", RF.FSPL_K, 32.447783, 1e-6);
+near("FSPL 12 GHz at 38000 km", RF.fsplDb(38000, 12000), 205.627080, 1e-5);
 
-/* GEO slant range, spherical Earth Re = 6371 km, altitude 35786 km.
-   Horizon range sqrt((Re+h)^2 - Re^2) = 41672.8 km. The often-quoted 41679 km
-   uses the equatorial radius 6378 km; both are within the ~ tolerance below. */
-near("GEO slant range at 0 deg elevation", RF.slantRangeKm(RF.GEO_H, 0), 41679, 10);
+near("GEO slant range at 0 deg elevation", RF.slantRangeKm(RF.GEO_H, 0), 41672.808977, 1e-6);
 near("GEO slant range at 90 deg elevation", RF.slantRangeKm(RF.GEO_H, 90), 35786, 1e-6);
 
-/* GEO elevation, hand calculation.
-   Station 47.6 N, 122.2 W; satellite 119 W. East longitude is negative west.
-   dLon = -119 - (-122.2) = 3.2 deg.
-   cos(psi) = cos(47.6 deg) * cos(3.2 deg) = 0.673251
-   psi = 47.682 deg
-   Re = 6371 km, Rs = 6371 + 35786 = 42157 km, Re/Rs = 0.151149
-   elevation = atan2(cos(psi) - Re/Rs, sin(psi))
-             = atan2(0.522102, 0.739414) = 35.227 deg.
-   Expected value used below: 35.23 deg. */
 var geo = RF.geoLook(47.6, -122.2, -119);
-near("GEO elevation Seattle-like station to 119 W", geo.el, 35.23, 0.05);
-check("GEO azimuth is southward for a station north of the equator", geo.az > 150 && geo.az < 200, "az " + geo.az);
-check("GEO range is between zenith and horizon ranges", geo.range > 35786 && geo.range < 42000, "range " + geo.range);
+near("GEO elevation Seattle-like station to 119 W", geo.el, 35.227218, 1e-6);
+near("GEO azimuth Seattle-like station to 119 W", geo.az, 175.670379, 1e-6);
+near("GEO range Seattle-like station to 119 W", geo.range, 38159.609039, 1e-6);
+var geoWrap = RF.geoLook(47.6, -122.2, 241);
+near("GEO longitude wrap 241 E matches 119 W elevation", geoWrap.el, geo.el, 1e-9);
+near("GEO longitude wrap 241 E matches 119 W azimuth", geoWrap.az, geo.az, 1e-9);
 
-/* Uniform circular aperture: first sidelobe of the Airy pattern is -17.6 dB.
-   HPBW rule of thumb is 1.02 lambda/D radians for a large aperture. */
+var zenith0 = RF.geoLook(0, 0, 0);
+var zenith360 = RF.geoLook(0, 360, 0);
+near("overhead GEO elevation", zenith0.el, 90, 1e-9);
+check("overhead GEO azimuth is undefined at longitude 0", zenith0.az == null);
+check("overhead GEO azimuth is undefined at longitude 360", zenith360.az == null);
+
 var uni = RF.apertureMetrics(0);
 near("uniform aperture first sidelobe", uni.sll, -17.6, 0.15);
+near("uniform aperture half-power u", uni.hU, 1.61634, 0.002);
 var fGHz = 12;
 var lam = RF.C_M / (fGHz * 1e9);
 var D = 100 * lam;
 var hpbw = RF.apertureHpbwRad(0, D, fGHz);
 near("uniform aperture HPBW / (lambda/D)", hpbw / (lam / D), 1.02, 0.03);
+check("electrically small aperture has no half-power crossing", RF.apertureHpbwRad(0, 0.01, 12) == null);
+check("electrically small aperture has no first-null crossing", RF.apertureNullRad(0, 0.01, 12) == null);
 
-/* Parabolic taper p = 1: first sidelobe about -24.6 dB; taper efficiency 0.75. */
 var tap = RF.apertureMetrics(1);
 near("parabolic taper p=1 first sidelobe", tap.sll, -24.6, 0.2);
 near("taper efficiency p=1", RF.taperEfficiency(1), 0.75, 1e-12);
 
-/* Uniform linear array, broadside HPBW ~ 0.886 lambda/(N d). */
+near("Lambda_3 at u=0.001", RF.lambdaP(3, 0.001), 0.99999995, 1e-8);
+near("Lambda_3 at u=0.0001", RF.lambdaP(3, 0.0001), 0.9999999995, 1e-10);
+check("Lambda_0 at large u stays finite", isFinite(RF.lambdaP(0, 80)));
+near("J0(1)", RF.besselJ(0, 1), 0.7651976865579666, 1e-12);
+near("J1(1)", RF.besselJ(1, 1), 0.4400505857449335, 1e-12);
+
 near("ULA broadside HPBW factor", RF.ulaHpbwBroadsideRad(32, 0.5) * 32 * 0.5, 0.886, 1e-12);
+var ula2 = RF.ulaHalfPower(2, 0.5, 0);
+near("ULA N=2 broadside HPBW", ula2.width, 60, 0.05);
+var ula16 = RF.ulaHalfPower(16, 0.5, 30);
+near("ULA N=16 scan 30 HPBW", ula16.width, 7.35, 0.05);
+var ula85 = RF.ulaHalfPower(16, 0.5, 85);
+check("ULA scan 85 has no second half-power crossing before endfire", ula85.complete === false && ula85.hi == null, JSON.stringify(ula85));
 
-/* Gaussian pointing loss: 12 (delta/theta)^2 = 3 dB when delta = theta/2. */
+var planarNeg = RF.planarScanFactor(12, 12, 0.5, 0.5, -30, 25, 90);
+var planarElem = Math.cos(-30 * Math.PI / 180);
+var planarDb = 20 * Math.log10(Math.abs(planarNeg)) + 1.2 * 20 * Math.log10(planarElem);
+near("planar negative scan-plane cut at phi0=90", planarDb, -23.07, 0.02);
+var planarBw = RF.planarScanHalfPower(12, 24, 0.5, 0.5, 25, 90, 0);
+near("planar scan-plane array-factor HPBW", planarBw.width, 4.67, 0.03);
+check("grating-lobe equality is visible-space onset", RF.gratingLobeVisible(1, 0) === true);
+check("spacing just below the grating limit is clear", RF.gratingLobeVisible(0.999, 0) === false);
+
 near("pointing loss at half beamwidth", RF.pointingLossGaussDb(0.5, 1), 3, 1e-12);
-
-/* Boltzmann constant. */
 near("Boltzmann 10 log10(k)", RF.K_DB, -228.6, 0.05);
+near("LEO orbital period at 550 km", RF.orbitalPeriodS(550), 5730.127089, 1e-6);
+near("GEO central angle at 30 deg elevation", RF.centralAngleFromEl(RF.GEO_H, 30), 52.479636, 1e-6);
+near("GEO footprint central angle at 10 deg", RF.footprintCentralAngle(RF.GEO_H, 10) * 180 / Math.PI, 71.440893, 1e-6);
+near("central angle from 0.001 deg stays invertible", RF.leoLook(RF.GEO_H, RF.centralAngleFromEl(RF.GEO_H, 0.001)).el, 0.001, 1e-6);
 
-/* LEO period at 550 km, mu = 398600.4418, Re = 6371 km. */
-near("LEO orbital period at 550 km", RF.orbitalPeriodS(550), 5730, 5);
-
-/* Doppler sign: approaching (negative range rate) raises the received frequency. */
 check("Doppler positive when approaching", RF.dopplerHz(8.2e9, -4) > 0);
 check("Doppler negative when receding", RF.dopplerHz(8.2e9, 4) < 0);
 near("Doppler magnitude", Math.abs(RF.dopplerHz(12e9, 1)), 12e9 / RF.C_KM, 1e-6);
 
-/* Rain and gas: attenuation rises as elevation falls, and rises from Ku into Ka.
-   The 22 GHz water-vapour line means gaseous zenith attenuation need not rise
-   from 20 GHz to 30 GHz; rain attenuation does, and that is checked separately. */
+var polar = RF.destinationLatLon(89.92, 0, 0, 0.08);
+check("polar destination stays finite", isFinite(polar.lat) && isFinite(polar.lon), JSON.stringify(polar));
+var polarLook = RF.lookFromSite(89.92, 0, RF.ecef(polar.lat, polar.lon, RF.RE + 550));
+near("polar LEO elevation at psi 0.08 deg", polarLook.el, 88.9934, 1e-4);
+near("polar LEO range at psi 0.08 deg", polarLook.range, 550.078, 1e-3);
+
+var aLeo = RF.RE + 550;
+var sat0 = RF.circularOrbitEcef(aLeo, 53 * Math.PI / 180, 0, 0.4, RF.gmstRad(0));
+var satRot = RF.circularOrbitEcef(aLeo, 53 * Math.PI / 180, 0, 0.4, RF.gmstRad(736));
+var look0 = RF.lookFromSite(47.6, -122.2, sat0);
+var lookRot = RF.lookFromSite(47.6, -122.2, satRot);
+check("Earth rotation changes LEO look angles", Math.abs(look0.el - lookRot.el) > 0.05 || Math.abs((look0.az || 0) - (lookRot.az || 0)) > 0.05,
+  look0.el + " vs " + lookRot.el);
+near("GMST advance over 736 s", RF.gmstRad(736) * 180 / Math.PI, 736 * 7.2921159e-5 * 180 / Math.PI, 1e-12);
+
 var gasLo = RF.gaseousApprox(12, 10).slantDb;
 var gasHi = RF.gaseousApprox(12, 40).slantDb;
 check("gas attenuation increases as elevation decreases", gasLo > gasHi, gasLo + " vs " + gasHi);
@@ -83,26 +113,74 @@ check("gas zenith attenuation increases from 12 GHz to 20 GHz",
   RF.gaseousApprox(20, 90).zenithDb > RF.gaseousApprox(12, 90).zenithDb);
 check("gas slant attenuation increases from 12 GHz to 30 GHz at 20 deg",
   RF.gaseousApprox(30, 20).slantDb > RF.gaseousApprox(12, 20).slantDb);
+near("P.676-10 zenith 12 GHz", RF.gaseousApprox(12, 90).zenithDb, 0.061069, 2e-4);
+near("P.676-10 zenith 20 GHz", RF.gaseousApprox(20, 90).zenithDb, 0.256724, 2e-4);
+near("P.676-10 zenith 54 GHz", RF.gaseousApprox(54, 90).zenithDb, 12.2571, 2e-3);
+near("P.676-10 zenith 55 GHz", RF.gaseousApprox(55, 90).zenithDb, 26.9809, 2e-3);
+check("gas at 0.1 deg differs from the old 1 deg clamp",
+  Math.abs(RF.gaseousApprox(12, 0.1).slantDb - RF.gaseousApprox(12, 1).slantDb) > 0.2);
+check("gas outside 1-350 GHz is rejected", !isFinite(RF.gaseousApprox(0.5, 30).slantDb));
 
-function rain(f, el) {
+function rain(f, el, p) {
   return RF.rainAttenP618({
-    fGHz: f, elDeg: el, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, percent: 0.01, pol: "c"
+    fGHz: f, elDeg: el, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, percent: p == null ? 0.01 : p, pol: "c"
   });
 }
 check("rain attenuation increases as elevation decreases", rain(12, 10) > rain(12, 30), rain(12, 10) + " vs " + rain(12, 30));
 check("rain attenuation increases from 12 GHz to 20 GHz", rain(20, 30) > rain(12, 30), rain(20, 30) + " vs " + rain(12, 30));
 check("rain attenuation increases from 20 GHz to 30 GHz", rain(30, 30) > rain(20, 30), rain(30, 30) + " vs " + rain(20, 30));
-check("P.838 kH at 12 GHz matches the published table", Math.abs(RF.rainCoeffs(12, 0, "h").kH - 0.02386) < 2e-5);
+near("P.838 kH at 12 GHz", RF.rainCoeffs(12, 0, "h").kH, 0.02385779, 1e-8);
+near("P.838 alphaH at 12 GHz", RF.rainCoeffs(12, 0, "h").aH, 1.18247256, 1e-8);
+near("P.838 kV at 12 GHz", RF.rainCoeffs(12, 0, "v").kV, 0.02454833, 1e-8);
+near("P.838 alphaV at 12 GHz", RF.rainCoeffs(12, 0, "v").aV, 1.12159429, 1e-8);
+near("circular specific rain loss, 12 GHz, 25 mm/h", RF.specificRainDbPerKm(12, 25, 45, "c"), 0.985682, 1e-6);
+near("P.618 rain, 30 deg, p=0.01%", rain(12, 30, 0.01), 5.520577, 1e-5);
+near("P.618 rain, 1 deg, p=0.01%", rain(12, 1, 0.01), 39.096910, 1e-5);
+near("P.618 rain, 30 deg, p=0.1%", rain(12, 30, 0.1), 1.737207, 1e-5);
+near("P.618 rain, zero rain rate", RF.rainAttenP618({
+  fGHz: 12, elDeg: 30, rainRate001: 0, stationHeightKm: 0.1, latDeg: 47.6, percent: 0.01, pol: "c"
+}), 0, 0);
+check("P.618 rejects exceedance below 0.001%", !isFinite(rain(12, 30, 0.0005)));
+check("P.618 rejects frequency above 55 GHz", !isFinite(rain(60, 30, 0.01)));
+near("user rain height overrides the latitude approximation", RF.rainAttenP618({
+  fGHz: 12, elDeg: 30, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, percent: 0.01, pol: "c",
+  rainHeightKm: RF.rainHeightKm(47.6)
+}), rain(12, 30, 0.01), 1e-12);
 
-/* A few supporting identities used by the pages. */
 near("LEO overhead range equals altitude", RF.leoLook(550, 0).range, 550, 1e-9);
 near("LEO overhead elevation", RF.leoLook(550, 0).el, 90, 1e-9);
 near("central angle from 30 deg at GEO recovers elevation", RF.leoLook(RF.GEO_H, RF.centralAngleFromEl(RF.GEO_H, 30)).el, 30, 1e-6);
 near("central angle from 20 deg at 550 km recovers elevation", RF.leoLook(550, RF.centralAngleFromEl(550, 20)).el, 20, 1e-6);
 near("zenith elevation implies zero central angle", RF.centralAngleFromEl(RF.GEO_H, 90), 0, 1e-9);
 check("circular polarization match of two perfect antennas is 0 dB", Math.abs(RF.polLossCircularDb(1, 1, true)) < 1e-9);
+check("ideal opposite-sense circular antennas have infinite loss", RF.polLossCircularDb(1, 1, false) === Infinity);
+check("axial ratio below 1 is rejected", !isFinite(RF.polLossCircularDb(0.8, 1.2, true)));
 near("linear polarization loss at 0 deg tilt", RF.polLossLinearDb(0), 0, 1e-12);
-near("DVB-S2 QPSK 1/2 required Eb/N0", RF.modcodReqEbn0(RF.modcodById("qpsk12"), 0), 1.0, 1e-9);
+
+var table13 = {
+  qpsk14: 0.490243, qpsk13: 0.656448, qpsk25: 0.789412, qpsk12: 0.988858, qpsk35: 1.188304,
+  qpsk23: 1.322253, qpsk34: 1.487473, qpsk45: 1.587196, qpsk56: 1.654663, qpsk89: 1.766451,
+  qpsk910: 1.788612, "8psk35": 1.779991, "8psk23": 1.980636, "8psk34": 2.228124, "8psk56": 2.478562,
+  "8psk89": 2.646012, "8psk910": 2.679207, "16apsk23": 2.637201, "16apsk34": 2.966728,
+  "16apsk45": 3.165623, "16apsk56": 3.300184, "16apsk89": 3.523143, "16apsk910": 3.567342,
+  "32apsk34": 3.703295, "32apsk45": 3.951571, "32apsk56": 4.119540, "32apsk89": 4.397854,
+  "32apsk910": 4.453027
+};
+Object.keys(table13).forEach(function (id) {
+  near("DVB-S2 " + id + " Table 13 spectral efficiency", RF.modcodSpectralEff(RF.modcodById(id)), table13[id], 1e-12);
+});
+near("DVB-S2 QPSK 1/2 required Eb/N0", RF.modcodReqEbn0(RF.modcodById("qpsk12"), 0), 1.04866, 1e-5);
+near("DVB-S2 QPSK 1/2 Eb/N0 with 0.5 dB implementation loss", RF.modcodReqEbn0(RF.modcodById("qpsk12"), 0.5), 1.54866, 1e-5);
+near("DVB-S2 8PSK 3/4 required Eb/N0", RF.modcodReqEbn0(RF.modcodById("8psk34"), 0), 7.91 - 10 * Math.log10(2.228124), 1e-9);
+
+near("equal 80 dB-Hz bent-pipe legs", RF.combineCn0Db(80, 80), 76.989700, 1e-6);
+near("100 W, 30 dBi, 3 dB OBO, 1 dB feeder", RF.eirpDbw(100, 30, 3, 1), 46, 1e-12);
+
+var html = fs.readFileSync(path.join(root, "../link-budget.html"), "utf8");
+check("GEO preset writes manual atmospheric allowance", /geo:\s*\{[^}]*laMan:\s*0\.3/.test(html));
+check("LEO preset writes 0.2 dB rain allowance", /leo:\s*\{[^}]*lrMan:\s*0\.2/.test(html));
+check("link budget labels annual exceedance", html.indexOf("Annual exceedance") >= 0);
+check("uplink atmosphere is computed at the uplink frequency", html.indexOf("rainOpts(el, f)") >= 0 && html.indexOf("num(\"fup\")") >= 0);
 
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);
