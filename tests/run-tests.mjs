@@ -97,6 +97,9 @@ check("P.838 kH at 12 GHz matches the published table", Math.abs(RF.rainCoeffs(1
 /* A few supporting identities used by the pages. */
 near("LEO overhead range equals altitude", RF.leoLook(550, 0).range, 550, 1e-9);
 near("LEO overhead elevation", RF.leoLook(550, 0).el, 90, 1e-9);
+near("central angle from 30 deg at GEO recovers elevation", RF.leoLook(RF.GEO_H, RF.centralAngleFromEl(RF.GEO_H, 30)).el, 30, 1e-6);
+near("central angle from 20 deg at 550 km recovers elevation", RF.leoLook(550, RF.centralAngleFromEl(550, 20)).el, 20, 1e-6);
+near("zenith elevation implies zero central angle", RF.centralAngleFromEl(RF.GEO_H, 90), 0, 1e-9);
 check("circular polarization match of two perfect antennas is 0 dB", Math.abs(RF.polLossCircularDb(1, 1, true)) < 1e-9);
 near("linear polarization loss at 0 deg tilt", RF.polLossLinearDb(0), 0, 1e-12);
 near("DVB-S2 QPSK 1/2 required Eb/N0", RF.modcodReqEbn0(RF.modcodById("qpsk12"), 0), 1.0, 1e-9);

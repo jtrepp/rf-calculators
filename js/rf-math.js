@@ -77,6 +77,17 @@
     return { el: el, range: range };
   }
 
+  /* Earth-central angle (deg) that produces elevation elDeg at altitude hKm.
+     Inverse of leoLook: the station-to-subsatellite angle implied by a typed elevation. */
+  function centralAngleFromEl(hKm, elDeg, re) {
+    re = re == null ? RE : re;
+    var el = clamp(elDeg, 0.01, 90);
+    var d = slantRangeKm(hKm, el, re);
+    var rs = re + hKm;
+    var cosPsi = (re * re + rs * rs - d * d) / (2 * re * rs);
+    return Math.acos(clamp(cosPsi, -1, 1)) * R2D;
+  }
+
   /* Earth-central angle of the coverage footprint for a minimum elevation. */
   function footprintCentralAngle(hKm, elMinDeg, re) {
     re = re == null ? RE : re;
@@ -480,6 +491,7 @@
     slantRangeKm: slantRangeKm,
     geoLook: geoLook,
     leoLook: leoLook,
+    centralAngleFromEl: centralAngleFromEl,
     footprintCentralAngle: footprintCentralAngle,
     orbitalPeriodS: orbitalPeriodS,
     dopplerHz: dopplerHz,
