@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Antenna Pointing Simulator</title>
+<style>
+
+:root{--bg:#fdfdfb;--ink:#1b1b1b;--mut:#5f5f5f;--rule:#cfcfc8;--rule2:#e6e6e0;--acc:#1f4e8c;--ok:#1d6b34;--bad:#a4261c;
+--serif:Georgia,"Iowan Old Style","Times New Roman",serif;--sans:"Helvetica Neue",Helvetica,Arial,sans-serif;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--serif)}
+a{color:var(--acc)}
+.top{border-bottom:1px solid var(--ink)}
+.top div{max-width:1080px;margin:0 auto;padding:14px 24px;display:flex;justify-content:space-between;align-items:baseline;font-family:var(--sans)}
+.site{font-weight:700;letter-spacing:.01em;font-size:1rem}
+nav a{margin-left:28px;font-size:.9rem;color:var(--ink);text-decoration:none}
+nav a.cur{color:var(--acc);border-bottom:2px solid var(--acc);padding-bottom:3px}
+nav a:hover{color:var(--acc)}
+main{max-width:1080px;margin:0 auto;padding:36px 24px 20px}
+.crumb{font:.8rem var(--sans);color:var(--mut);margin-bottom:10px}
+h1{font:700 2.1rem/1.2 var(--serif);margin:0 0 10px}
+.abs{max-width:760px;color:#333;margin:0 0 28px}
+h2{font:700 1.2rem var(--sans);margin:44px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--ink)}
+h2 span{color:var(--acc);margin-right:10px}
+p.cap{font:.85rem/1.5 var(--sans);color:var(--mut);margin:8px 0 14px;max-width:820px}
+.bar{display:flex;gap:20px;align-items:center;font:.9rem var(--sans);margin:14px 0}
+select{font:.9rem var(--sans);padding:5px 8px;border:1px solid var(--rule);background:#fff;border-radius:2px}
+table.lb{width:100%;border-collapse:collapse;font:.88rem/1.35 var(--sans);border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+.lb th{text-align:left;font-weight:700;padding:7px 10px;border-bottom:1px solid var(--ink);background:#f3f3ee;white-space:nowrap}
+.lb td{padding:5px 10px;border-bottom:1px solid var(--rule2);vertical-align:middle}
+.lb tr.grp td{background:#f3f3ee;font-weight:700;font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);padding:6px 10px;border-bottom:1px solid var(--rule)}
+.lb td.sym{font-family:var(--serif);font-style:italic;white-space:nowrap}
+.lb td.num,.lb th.num{text-align:right;font-family:var(--mono)}
+.lb td.unit{font-family:var(--mono);color:var(--mut);white-space:nowrap}
+.lb td.note{color:var(--mut);font-size:.8rem}
+.lb input{width:100%;max-width:120px;text-align:right;font:.88rem var(--mono);padding:3px 6px;border:1px solid var(--rule);border-radius:2px;background:#fff;color:var(--acc)}
+.lb input:focus{outline:2px solid var(--acc);outline-offset:0;border-color:var(--acc)}
+.lb tr.key td{font-weight:700;border-top:1px solid var(--ink)}
+.lb tr.key td.num{font-size:.95rem}
+.result{margin:18px 0 0;padding:12px 16px;border:1px solid var(--ink);border-left:6px solid var(--ok);font:1rem var(--sans);display:flex;gap:28px;align-items:baseline;flex-wrap:wrap}
+.result.fail{border-left-color:var(--bad)}
+.result .v{font:700 1.5rem var(--mono)}
+.result .s{font-weight:700;letter-spacing:.06em}
+.result .s.ok{color:var(--ok)}.result .s.no{color:var(--bad)}
+.legend{font:.8rem var(--sans);color:var(--mut)}
+figure{margin:12px 0 0}
+figure svg{width:100%;height:auto;display:block;border:1px solid var(--rule);background:#fff}
+figcaption{font:.85rem/1.5 var(--sans);color:var(--mut);margin-top:8px}
+figcaption b{color:var(--ink)}
+.read{font:.85rem var(--mono);min-height:1.4em;margin-top:6px;color:var(--ink)}
+.eq{display:grid;grid-template-columns:1fr 50px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--rule2);max-width:820px}
+.eq .f{font:1.05rem/1.7 var(--serif);padding-left:16px}
+.eq .n{text-align:right;font:.9rem var(--serif);color:var(--mut)}
+.eq i{font-style:italic}
+.eq .rt{border-top:1px solid var(--ink);padding:0 2px;margin-left:1px}
+.eq .d{font:.8rem var(--sans);color:var(--mut);grid-column:1/2;padding-left:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+ol.ref{padding-left:22px;font-size:.92rem;margin:10px 0}
+ol.ref li{margin-bottom:6px}
+ul.as{padding-left:20px;font-size:.95rem;margin:10px 0}
+footer{border-top:1px solid var(--ink);margin-top:48px}
+footer div{max-width:1080px;margin:0 auto;padding:16px 24px 40px;font:.8rem var(--sans);color:var(--mut);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+@media(max-width:820px){.two{grid-template-columns:1fr}.lb td.note,.lb th.note{display:none}main{padding:24px 14px}.top div{padding:12px 14px}nav a{margin-left:14px}h1{font-size:1.6rem}}
+
+.lb td.sym{min-width:90px}
+.lb.sm td,.lb.sm th{padding:5px 10px}
+.lb td.c,.lb th.c{text-align:right;font-family:var(--mono)}
+.lb th.c{font-family:var(--sans)}
+.msg{display:none;margin:16px 0;padding:12px 16px;border:1px solid var(--ink);border-left:6px solid var(--bad);font:.95rem var(--sans)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.sec p{max-width:820px}
+p.t{font-size:.98rem;margin:10px 0;max-width:820px}
+.hl{background:#f3f3ee;border-left:3px solid var(--acc);padding:8px 14px;margin:12px 0;font:.9rem/1.5 var(--sans);max-width:820px}
+@media(max-width:820px){.pair{grid-template-columns:1fr}}
+
+.v3bar{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:center;font:.9rem var(--sans);margin:14px 0}
+.v3bar .grp{color:var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--ink)}
+.seg button{font:.85rem var(--sans);padding:5px 14px;background:#fff;color:var(--ink);border:0;border-right:1px solid var(--ink);cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:#fff}
+.b{font:.85rem var(--sans);padding:5px 12px;background:#fff;color:var(--ink);border:1px solid var(--ink);cursor:pointer}
+.b:hover{background:#f3f3ee}.b.pri{background:var(--acc);border-color:var(--acc);color:#fff;min-width:70px}
+.v3grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
+.cvwrap{position:relative;border:1px solid var(--ink);background:#fff;height:600px}
+#cv3{width:100%;height:100%;display:block}
+.v3msg{display:none;position:absolute;inset:0;padding:30px;font:.95rem var(--sans);color:var(--bad)}
+.v3ctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0 6px;font:.85rem var(--sans)}
+.v3ctl .inl{display:inline-flex;align-items:center;gap:5px;color:var(--ink)}
+.v3ctl select{font:.85rem var(--sans);padding:3px 4px}
+.tl{margin-left:auto;font:.9rem var(--mono)}
+#sl{width:100%;accent-color:#1f4e8c}
+.v3t td:last-child{text-align:right}.v3t td{font-size:.84rem}
+.v3t td.u{color:var(--mut);font:.75rem var(--mono);text-align:left;width:44px}
+.v3t tr.st td{font:600 .78rem var(--sans)}
+.v3t .bad{color:var(--bad)}.v3t .good{color:var(--ok)}
+@media(max-width:900px){.v3grid{grid-template-columns:1fr}.cvwrap{height:460px}}
+.sub{border-bottom:1px solid var(--rule)}
+.sub div{max-width:1080px;margin:0 auto;padding:7px 24px;font:.77rem var(--sans);display:flex;flex-wrap:wrap;gap:4px 13px}
+.sub a{color:var(--mut);text-decoration:none;padding-bottom:2px}.sub a:hover{color:var(--acc)}.sub a.cur{color:var(--ink);border-bottom:2px solid var(--acc);font-weight:700}
+</style></head><body>
+<header class="top"><div><span class="site">Engineering Notes</span>
+<nav><a class="cur" href="index.html">Tools</a><a href="https://github.com/jtrepp/rf-calculators">Source</a></nav></div></header><div class="sub"><div><a href="link-budget.html">Link budget</a><a href="pointing-sim.html" class="cur">Pointing sim</a><a href="pointing-error-budget.html">Error budget</a><a href="calibration-sim.html">Calibration</a><a href="test-measurement.html">EIRP &amp; G/T test</a><a href="antenna-pattern.html">Patterns</a><a href="gt-noise.html">G/T &amp; noise</a><a href="pass-planner.html">Pass planner</a><a href="doppler.html">Doppler</a><a href="requirements-vv.html">Requirements</a></div></div>
+<main>
+<div class="crumb">Tools / Antennas / Pointing simulator</div>
+<h1>Antenna Pointing Simulator</h1>
+<p class="abs">Simulate one low-Earth-orbit satellite pass and compare three ways of pointing a ground antenna at it: an azimuth/elevation mount, an X/Y mount, and a flat electronically steered array. Edit the boxed inputs; all tables and figures recalculate. All values are generic textbook examples.</p>
+
+<div class="msg" id="msg"></div>
+
+<h2><span>1</span>Inputs and pass geometry</h2>
+<p class="cap"><b style="color:#1b1b1b">Table 1.</b> Inputs. Boxed cells are editable. Default values are illustrative examples only.</p>
+<table class="lb" id="lb"><thead><tr><th>Parameter</th><th>Symbol</th><th class="c">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="tb"></tbody></table>
+<p class="cap" style="margin-top:20px"><b style="color:#1b1b1b">Table 2.</b> Pass geometry computed from Table 1.</p>
+<table class="lb sm" id="t2"><thead><tr><th>Quantity</th><th>Symbol</th><th class="c">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="tb2"></tbody></table>
+
+<h2><span>2</span>Three-dimensional view and playback</h2>
+<p class="t">The pass from Table 1 is replayed in three dimensions. The local view shows the site antenna at the center of a sky dome, with the satellite direction drawn on the dome (directions are true; range is not to scale, and the antenna is drawn oversized). The Earth view shows the pass in the Earth-fixed frame to scale. The plots below carry a time cursor that follows the slider.</p>
+<div class="v3bar">
+<span class="grp">Mount:</span><span class="seg" id="modeSeg"><button data-m="azel" class="on">Az/El</button><button data-m="xy">X/Y</button><button data-m="esa">Flat array</button></span>
+<span class="grp">View:</span><span class="seg" id="viewSeg"><button data-v="local" class="on">Local sky</button><button data-v="close">Antenna close-up</button><button data-v="earth">Earth</button></span>
+<label class="inl" style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="expl"> Exploded</label><button id="rv" class="b">Reset camera</button>
+</div>
+<div class="v3grid">
+<div>
+<div class="cvwrap"><canvas id="cv3"></canvas><div class="v3msg" id="v3msg">The 3D view needs WebGL and the bundled script in the vendor folder.</div></div>
+<div class="v3ctl">
+<button id="bRestart" class="b">Restart</button><button id="bBack" class="b">Step &minus;1 s</button><button id="bPlay" class="b pri">Play</button><button id="bFwd" class="b">Step +1 s</button>
+<label class="inl">Speed <select id="spd"><option>0.25</option><option>0.5</option><option>1</option><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option></select>&times;</label>
+<label class="inl"><input type="checkbox" id="loop" checked> Loop</label>
+<span class="tl" id="tlab">t = 0.0 s</span>
+</div>
+<input type="range" id="sl" min="0" max="100" value="0" step="1" aria-label="Pass timeline">
+<p class="cap" style="margin-top:10px" id="v3leg"></p>
+</div>
+<div><table class="lb sm v3t"><thead><tr><th colspan="3">Live values</th></tr></thead><tbody id="live"></tbody></table></div>
+</div>
+<p class="cap"><b style="color:#1b1b1b">Figure A.</b> Interactive 3D replay. Drag to orbit, scroll or pinch to zoom, right-drag (or two-finger drag) to pan. Keyboard: space plays or pauses, left and right arrows step one second.</p>
+
+<h2><span>3</span>Azimuth/elevation mount</h2>
+<p class="t">An az/el mount rotates about a vertical axis (azimuth) and a horizontal axis (elevation). For a pass that nearly reaches the zenith, the azimuth must swing through about 180 degrees in a short time, so the required azimuth rate diverges as the peak elevation approaches 90 degrees. The region where the rate exceeds the mount limit is the keyhole.</p>
+<div data-fig="f1" data-h="320"></div>
+<div data-fig="f2" data-h="340"></div>
+<div data-fig="f3" data-h="340"></div>
+<div class="pair"><div data-fig="sky" data-h="520"></div>
+<div><p class="cap" style="margin-top:12px"><b style="color:#1b1b1b">Keyhole size.</b> Near closest approach the satellite moves across the sky at nearly constant angular speed &omega;<sub>p</sub>. A mount limited to &Omega;<sub>max</sub> cannot follow tracks passing within a zenith angle <i>z</i><sub>k</sub> = arcsin(&omega;<sub>p</sub>/&Omega;<sub>max</sub>) of the zenith. This is the shaded cone in Figure 4.</p>
+<table class="lb sm"><tbody id="tbk"></tbody></table></div></div>
+<div data-fig="f5" data-h="340"></div>
+
+<h2><span>4</span>X/Y mount</h2>
+<p class="t">An X/Y mount stacks two horizontal-axis rotations. Its singularity is not at the zenith but at the horizon, along the direction of the lower (X) axis. Within the elevation mask the required rates stay finite for every pass geometry, so the zenith pass that defeats an az/el mount is routine here.</p>
+<div data-fig="f6" data-h="320"></div>
+<div data-fig="f7" data-h="340"></div>
+<div data-fig="f8" data-h="360"></div>
+
+<h2><span>5</span>Electronically steered array</h2>
+<p class="t">A flat panel fixed at a given tilt has no moving parts. The beam is steered electronically, with gain falling and the beam broadening as the scan angle from the panel normal grows, until a scan limit is reached.</p>
+<div data-fig="f9" data-h="320"></div>
+<div data-fig="f10" data-h="320"></div>
+<div data-fig="f11" data-h="300"></div>
+
+<h2><span>6</span>Architecture comparison</h2>
+<p class="cap"><b style="color:#1b1b1b">Table 3.</b> Comparison for the pass defined in Table 1. Rate-limited time is time during which the required rate exceeds the maximum slew rate (mounts) or the scan angle exceeds the scan limit (array).</p>
+<table class="lb" id="t3"><thead><tr><th>Architecture</th><th class="c">Peak rate (deg/s)</th><th class="c">Peak accel. (deg/s&sup2;)</th><th class="c">Time unavailable (s)</th><th class="c">Pass usable (%)</th><th class="c">Min. gain, usable (dB)</th></tr></thead><tbody id="tb3"></tbody></table>
+<p class="cap">Mounts hold the beam on target, so their gain is the boresight value (0 dB relative) except while the required rate exceeds the slew limit. The array&rsquo;s minimum gain is relative to boresight over the usable portion only. Peak az/el rate and acceleration near the zenith depend strongly on the pass geometry and are evaluated on a fine time grid around closest approach.</p>
+
+<h2><span>7</span>Pointing error sensitivity</h2>
+<p class="t">Pointing error reduces gain because the target falls off the beam peak. For a Gaussian main-lobe model the loss grows with the square of the error relative to the half-power beamwidth.</p>
+<div data-fig="f12" data-h="340"></div>
+<p class="cap"><b style="color:#1b1b1b">Table 4.</b> Error budget and resulting loss.</p>
+<table class="lb sm"><thead><tr><th>Item</th><th>Symbol</th><th class="c">Value</th><th>Unit</th></tr></thead><tbody id="tb4"></tbody></table>
+
+<h2><span>8</span>Equations</h2>
+<div id="eqs"></div>
+
+<h2><span>9</span>Assumptions and references</h2>
+<div class="two"><div><ul class="as">
+<li>Circular two-body orbit; no J2, drag or perturbations. Spherical Earth of radius 6371 km, rotating at a constant rate.</li>
+<li>The orbit plane is set so that, at offset zero, the satellite passes through the zenith of the site; the RAAN offset shifts the pass and lowers the peak elevation.</li>
+<li>Single ascending pass; no atmospheric refraction; elevation mask applied as set.</li>
+<li>Mount rates are the ideal rates required to hold the boresight on target. Servo dynamics, jerk limits and cable wrap are not modeled.</li>
+<li>X/Y keyhole shown as a cone of the same angular radius about the two horizon points along the X axis; this is an approximation.</li>
+<li>The array model uses a cos<sup><i>n</i></sup> scan-loss law with a user exponent; the default of 1.2 is an example value, not a measured one. Element patterns, mutual coupling and grating lobes are ignored.</li>
+<li>Pointing loss uses a Gaussian main lobe, <i>L</i> = 12(&delta;/&theta;<sub>3</sub>)&sup2; dB.</li></ul></div>
+<div><ol class="ref">
+<li>D. Vallado, <i>Fundamentals of Astrodynamics and Applications</i>, Microcosm / Springer.</li>
+<li>J. Wertz and W. Larson (eds.), <i>Space Mission Analysis and Design</i>, Microcosm / Springer.</li>
+<li>R. Mailloux, <i>Phased Array Antenna Handbook</i>, Artech House.</li>
+<li>C. Balanis, <i>Antenna Theory: Analysis and Design</i>, Wiley.</li>
+<li>W. Stutzman and G. Thiele, <i>Antenna Theory and Design</i>, Wiley.</li>
+<li>G. Maral and M. Bousquet, <i>Satellite Communication Systems</i>, Wiley.</li></ol></div></div>
+</main>
+<footer><div><span>Engineering Notes &middot; generic public formulas, educational use</span><span>Page last revised October 2026</span></div></footer>
+<script src="vendor/three-bundle.min.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+//CORE-START
+var MU=398600.4418,RE=6371,WE=7.2921159e-5,D2R=Math.PI/180,R2D=180/Math.PI;
+function mkOrbit(S){
+ var o={};o.r=RE+S.h;o.n=Math.sqrt(MU/Math.pow(o.r,3));
+ var phi=S.lat*D2R,lam=S.lon*D2R,inc=S.inc*D2R;
+ var s=Math.sin(phi)/Math.sin(inc);s=Math.max(-1,Math.min(1,s));
+ o.u0=Math.asin(s);
+ o.Om=lam-Math.atan2(Math.cos(inc)*Math.sin(o.u0),Math.cos(o.u0))+S.off*D2R;
+ o.ci=Math.cos(inc);o.si=Math.sin(inc);o.cO=Math.cos(o.Om);o.sO=Math.sin(o.Om);
+ o.E=[-Math.sin(lam),Math.cos(lam),0];
+ o.N=[-Math.sin(phi)*Math.cos(lam),-Math.sin(phi)*Math.sin(lam),Math.cos(phi)];
+ o.U=[Math.cos(phi)*Math.cos(lam),Math.cos(phi)*Math.sin(lam),Math.sin(phi)];
+ o.site=[RE*o.U[0],RE*o.U[1],RE*o.U[2]];
+ return o}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+function st(o,t){
+ var u=o.u0+o.n*t,cu=Math.cos(u),su=Math.sin(u),r=o.r;
+ var x=r*(o.cO*cu-o.sO*o.ci*su),y=r*(o.sO*cu+o.cO*o.ci*su),z=r*o.si*su;
+ var vx=o.n*r*(-o.cO*su-o.sO*o.ci*cu),vy=o.n*r*(-o.sO*su+o.cO*o.ci*cu),vz=o.n*r*o.si*cu;
+ var th=WE*t,c=Math.cos(th),s=Math.sin(th);
+ var xe=x*c+y*s,ye=-x*s+y*c;
+ var vxe=vx*c+vy*s+WE*ye,vye=-vx*s+vy*c-WE*xe;
+ var rel=[xe-o.site[0],ye-o.site[1],z-o.site[2]],vel=[vxe,vye,vz];
+ return {E:dot(rel,o.E),N:dot(rel,o.N),U:dot(rel,o.U),dE:dot(vel,o.E),dN:dot(vel,o.N),dU:dot(vel,o.U),pos:[xe,ye,z]}}
+function ang(s){
+ var H=Math.max(1e-9,Math.hypot(s.E,s.N)),rho=Math.hypot(H,s.U);
+ var azr=(s.N*s.dE-s.E*s.dN)/(H*H),dH=(s.E*s.dE+s.N*s.dN)/H;
+ return {az:Math.atan2(s.E,s.N),el:Math.atan2(s.U,H),azr:azr,elr:(H*s.dU-s.U*dH)/(rho*rho),rho:rho,H:H}}
+function xyAng(S,s){
+ var a=S.xaz*D2R,ca=Math.cos(a),sa=Math.sin(a),np=s.N*ca+s.E*sa,ep=s.E*ca-s.N*sa,rho=Math.sqrt(s.E*s.E+s.N*s.N+s.U*s.U);
+ return [Math.atan2(ep,s.U),Math.asin(Math.max(-1,Math.min(1,np/rho)))]}
+function elAt(o,t){var s=st(o,t);return Math.atan2(s.U,Math.hypot(s.E,s.N))}
+function findPeak(o,Tm){
+ var best=-9,tb=0;for(var t=-Tm;t<=Tm;t+=2){var e=elAt(o,t);if(e>best){best=e;tb=t}}
+ var a=tb-2.5,b=tb+2.5;for(var i=0;i<60;i++){var m1=a+(b-a)/3,m2=b-(b-a)/3;if(elAt(o,m1)<elAt(o,m2))a=m1;else b=m2}
+ var tp=(a+b)/2;return {tp:tp,el:elAt(o,tp)}}
+function fineAz(o,mask,tp,w,df,smax,noacc){
+ var pr=0,pa=0,tk=0;
+ for(var t=tp-w;t<=tp+w;t+=df){var a=ang(st(o,t));if(a.el<mask)continue;var r=Math.abs(a.azr);if(r>pr)pr=r;if(r>smax)tk+=df;
+  if(!noacc){var ac=Math.abs((ang(st(o,t+df)).azr-ang(st(o,t-df)).azr)/(2*df));if(ac>pa)pa=ac}}
+ return {r:pr,a:pa,tk:tk}}
+function xyPeak(S,o,mask,tp,Tm){
+ var m=0;[-1,1].forEach(function(d){for(var t=tp;Math.abs(t-tp)<Tm;t+=d){
+  if(elAt(o,t)<mask)break;var x1=xyAng(S,st(o,t+.5)),x0=xyAng(S,st(o,t-.5));
+  m=Math.max(m,Math.abs(x1[0]-x0[0]),Math.abs(x1[1]-x0[1]))}});
+ return m*R2D}
+function esaScan(S,s){
+ var rho=Math.sqrt(s.E*s.E+s.N*s.N+s.U*s.U),T=S.tilt*D2R,A=S.tazm*D2R;
+ var c=(s.E*Math.sin(T)*Math.sin(A)+s.N*Math.sin(T)*Math.cos(A)+s.U*Math.cos(T))/rho;
+ return Math.acos(Math.max(-1,Math.min(1,c)))*R2D}
+function esaGain(S,th){return th>S.smaxscan?null:S.nexp*10*Math.log10(Math.cos(th*D2R))}
+function gaussLoss(d,bw){return 12*Math.pow(d/bw,2)}
+function ddt(a,dt){var n=a.length,o=new Array(n);for(var i=0;i<n;i++){var i0=Math.max(0,i-1),i1=Math.min(n-1,i+1);o[i]=(a[i1]-a[i0])/((i1-i0)*dt)}return o}
+function pass(S,dt){
+ var o=mkOrbit(S),mask=S.mask*D2R,Tm=Math.min(Math.PI/o.n,3000),pk=findPeak(o,Tm);
+ var R={o:o,peakEl:pk.el*R2D,tp:pk.tp};
+ if(pk.el<mask){R.none=true;return R}
+ var t1=pk.tp,t2=pk.tp;
+ while(t1>-Tm&&elAt(o,t1)>=mask)t1-=0.5;
+ while(t2<Tm&&elAt(o,t2)>=mask)t2+=0.5;
+ var A={t:[],az:[],el:[],azr:[],elr:[],X:[],Y:[],rho:[],scan:[],bwf:[],g:[]},prev=null,off=0;
+ for(var t=t1;t<=t2+1e-9;t+=dt){
+  var s=st(o,t),a=ang(s);if(a.el<mask)continue;
+  var az=a.az*R2D;if(prev===null){off=az<0?360:0}else{var d=az+off-prev;if(d>180)off-=360;else if(d<-180)off+=360}
+  az+=off;prev=az;
+  var xy=xyAng(S,s),th=esaScan(S,s);
+  A.t.push(t-pk.tp);A.az.push(az);A.el.push(a.el*R2D);A.azr.push(a.azr*R2D);A.elr.push(a.elr*R2D);
+  A.X.push(xy[0]*R2D);A.Y.push(xy[1]*R2D);A.rho.push(a.rho);A.scan.push(th);A.bwf.push(1/Math.cos(th*D2R));A.g.push(esaGain(S,th))}
+ A.aza=ddt(A.azr,dt);A.ela=ddt(A.elr,dt);
+ A.Xr=ddt(A.X,dt);A.Yr=ddt(A.Y,dt);A.Xa=ddt(A.Xr,dt);A.Ya=ddt(A.Yr,dt);
+ R.A=A;R.dt=dt;R.n=A.t.length;R.dur=A.t[A.t.length-1]-A.t[0]+dt;
+ var a0=ang(st(o,pk.tp));R.wp=Math.sqrt(a0.azr*a0.azr*Math.pow(Math.cos(a0.el),2)+a0.elr*a0.elr);
+ R.rhoMin=a0.rho;
+ var sm=S.smax;
+ /* az/el stats: coarse outside +-W of closest approach, fine inside */
+ var W=8,pr=0,pa=0,tk=0,pe=0,pea=0;
+ for(var i=0;i<R.n;i++){
+  pe=Math.max(pe,Math.abs(A.elr[i]));pea=Math.max(pea,Math.abs(A.ela[i]));
+  if(Math.abs(A.t[i])>W){pr=Math.max(pr,Math.abs(A.azr[i]));pa=Math.max(pa,Math.abs(A.aza[i]));if(Math.abs(A.azr[i])>sm||Math.abs(A.elr[i])>(S.elrmax||sm))tk+=dt}}
+ var f=fineAz(o,mask,pk.tp,W,0.002,sm*D2R,false);
+ R.az={rate:Math.max(pr,f.r*R2D),acc:Math.max(pa,f.a*R2D),tkey:tk+f.tk};
+ R.el={rate:pe,acc:pea};
+ var xr=0,xa=0,xk=0;
+ for(i=0;i<R.n;i++){var rr=Math.max(Math.abs(A.Xr[i]),Math.abs(A.Yr[i]));xr=Math.max(xr,rr);xa=Math.max(xa,Math.abs(A.Xa[i]),Math.abs(A.Ya[i]));if(Math.abs(A.Xr[i])>(S.xrmax||sm)||Math.abs(A.Yr[i])>(S.yrmax||sm)||Math.abs(A.X[i])>(S.xlim||1e9)||Math.abs(A.Y[i])>(S.ylim||1e9))xk+=dt}
+ R.xy={rate:xr,acc:xa,tkey:xk};
+ var lost=0,mg=0;for(i=0;i<R.n;i++){if(A.g[i]===null)lost+=dt;else mg=Math.min(mg,A.g[i])}
+ R.esa={tlost:lost,mingain:mg,maxscan:Math.max.apply(null,A.scan)};
+ return R}
+function sweep(S){
+ var out=[],N=80;
+ for(var k=0;k<=N;k++){
+  var off=0.001*Math.pow(40/0.001,k/N),S2=Object.assign({},S,{off:off}),o=mkOrbit(S2),mask=S.mask*D2R,Tm=Math.min(Math.PI/o.n,3000);
+  var pk=findPeak(o,Tm);if(pk.el<mask)break;
+  var f=fineAz(o,mask,pk.tp,4,0.004,1e9,true);
+  out.push({pe:pk.el*R2D,azr:f.r*R2D,xyr:xyPeak(S2,o,mask,pk.tp,Tm)})}
+ out.sort(function(a,b){return a.pe-b.pe});return out}
+//CORE-END
+
+function f1(x){return x.toFixed(1)}function f2(x){return x.toFixed(2)}function f3(x){return x.toFixed(3)}
+var inputs=[
+["g","Orbit and site"],
+["i","Orbit altitude","<i>h</i>","h","km",550,"Circular orbit, above mean Earth radius"],
+["i","Inclination","<i>i</i>","inc",  "deg",53,"Example value"],
+["i","Site latitude","<i>&phi;</i>","lat","deg",40,"North positive"],
+["i","Site longitude","<i>&lambda;</i>","lon","deg",-100,"East positive; shifts the whole scene only"],
+["i","RAAN offset from overhead pass","<i>&Delta;&Omega;</i>","off","deg",0.3,"0 = zenith pass; larger = lower peak elevation"],
+["i","Elevation mask","<i>&epsilon;</i><sub>min</sub>","mask","deg",10,"Pass counted above this elevation"],
+["g","Mounts"],
+["i","Azimuth joint max rate","<i>&Omega;</i><sub>max</sub>","smax","deg/s",10,"Also defines the keyhole; example value"],
+["i","Elevation joint max rate","<i>&Omega;</i><sub>el</sub>","elrmax","deg/s",10,"Example value"],
+["i","X joint max rate","<i>&Omega;</i><sub>X</sub>","xrmax","deg/s",10,"Example value"],
+["i","Y joint max rate","<i>&Omega;</i><sub>Y</sub>","yrmax","deg/s",10,"Example value"],
+["i","X joint travel limit (&plusmn;)","<i>X</i><sub>lim</sub>","xlim","deg",80,"Example value"],
+["i","Y joint travel limit (&plusmn;)","<i>Y</i><sub>lim</sub>","ylim","deg",80,"Example value"],
+["i","X-axis azimuth (X/Y mount)","<i>&alpha;</i>","xaz","deg",0,"Direction of the lower axis, 0 = north"],
+["g","Electronically steered array"],
+["i","Panel tilt from zenith","<i>T</i>","tilt","deg",0,"0 = flat, facing up"],
+["i","Panel tilt azimuth","<i>A</i>","tazm","deg",0,"Direction the normal leans toward"],
+["i","Scan-loss exponent","<i>n</i>","nexp","&ndash;",1.2,"Example value for cos<sup>n</sup>&theta; model"],
+["i","Maximum scan angle","<i>&theta;</i><sub>max</sub>","smaxscan","deg",60,"Beyond this the array is unusable"],
+["g","Pointing error"],
+["i","Half-power beamwidth","<i>&theta;</i><sub>3</sub>","bw","deg",2,"Example value"],
+["i","Mount misalignment","<i>&delta;</i><sub>m</sub>","mis","deg",0.05,"Example value"],
+["i","Encoder error","<i>&delta;</i><sub>e</sub>","enc","deg",0.02,"Example value"]];
+var ids=[],h="";
+inputs.forEach(function(r){if(r[0]=="g"){h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>"}else{ids.push(r[3]);
+ h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"' aria-label='"+r[1]+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+r[6]+"</td></tr>"}});
+$("tb").innerHTML=h;
+
+/* figure scaffolding */
+var caps={
+f1:"<b>Figure 1.</b> Azimuth (unwrapped) and elevation of the satellite versus time from closest approach.",
+f2:"<b>Figure 2.</b> Required az/el mount rates (magnitude) versus time. The vertical axis is clipped; the azimuth peak is given in the readout and in Table 3.",
+f3:"<b>Figure 3.</b> Required az/el mount accelerations (magnitude) versus time. The axis is clipped; the azimuth peak is given in Table 3.",
+sky:"<b>Figure 4.</b> Sky plot (azimuth around the circle, elevation toward the center). Shaded: az/el keyhole cone about the zenith. Outlined: approximate X/Y keyhole cones on the horizon along the X axis.",
+f5:"<b>Figure 5.</b> Peak required azimuth rate versus peak elevation of the pass (RAAN offset swept). Shaded: peak elevations for which the rate exceeds the maximum slew rate.",
+f6:"<b>Figure 6.</b> X and Y angles of the satellite versus time. Both stay finite and smooth through the zenith.",
+f7:"<b>Figure 7.</b> Required X/Y mount rates versus time, with the az/el azimuth rate for comparison (dashed).",
+f8:"<b>Figure 8.</b> Peak required rate versus peak elevation for the two mounts (sweep as in Figure 5). The X/Y rate has no zenith divergence.",
+f9:"<b>Figure 9.</b> Array scan angle from panel normal versus time. Dashed: scan limit.",
+f10:"<b>Figure 10.</b> Array gain relative to boresight versus time, using the cos<sup>n</sup> model. Shaded: portions beyond the scan limit, where the array is unusable.",
+f11:"<b>Figure 11.</b> Beam broadening factor 1/cos&theta; versus time.",
+f12:"<b>Figure 12.</b> Gaussian-beam gain loss versus pointing error for three beamwidths. Filled marker: current total error and beamwidth."};
+document.querySelectorAll("[data-fig]").forEach(function(d){var id=d.dataset.fig;
+ d.innerHTML="<figure><svg id='"+id+"' data-h='"+d.dataset.h+"' viewBox='0 0 "+(id=="sky"?560:960)+" "+d.dataset.h+"'></svg><div class='read' id='"+id+"_r'>&nbsp;</div><figcaption>"+caps[id]+"</figcaption></figure>"});
+
+var NS="http://www.w3.org/2000/svg",cid=0,curT=null;
+function E(n,a,t){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;return e}
+function nice(lo,hi,n){var span=hi-lo,st=Math.pow(10,Math.floor(Math.log10(span/n))),e=span/n/st;st*=e<1.5?1:e<3?2:e<7?5:10;var t=[];for(var v=Math.ceil(lo/st-1e-9)*st;v<=hi+1e-9;v+=st)t.push(+v.toPrecision(12));return t}
+var MONO="Menlo,Consolas,monospace",SANS="Helvetica,Arial,sans-serif",ACC="#1f4e8c",INK="#1b1b1b",RED="#a4261c";
+function plot(id,c){
+ var s=$(id);c.id=id;s._c=c;s.innerHTML="";
+ var W=960,H=+s.dataset.h,L=74,R=24,T=36,B=54,lg=!!c.ylog,PW=W-L-R,PH=H-T-B;
+ function X(x){return L+(x-c.x[0])/(c.x[1]-c.x[0])*PW}
+ function Y(y){if(lg)return T+(Math.log10(c.y[1])-Math.log10(Math.max(y,1e-12)))/(Math.log10(c.y[1])-Math.log10(c.y[0]))*PH;return T+(c.y[1]-y)/(c.y[1]-c.y[0])*PH}
+ function cl(v){return Math.max(-5000,Math.min(5000,v))}
+ s._g={X:X,L:L,PW:PW};
+ var cp="clip"+(cid++);var df=E("defs",{});var cr=E("clipPath",{id:cp});cr.appendChild(E("rect",{x:L,y:T,width:PW,height:PH}));df.appendChild(cr);s.appendChild(df);
+ (c.spans||[]).forEach(function(sp){var x1=Math.max(c.x[0],sp.x1),x2=Math.min(c.x[1],sp.x2);if(x2>x1)s.appendChild(E("rect",{x:X(x1),y:T,width:X(x2)-X(x1),height:PH,fill:"#e7e7e0"}))});
+ var yt;
+ if(lg){yt=[];for(var p=Math.ceil(Math.log10(c.y[0]));p<=Math.floor(Math.log10(c.y[1]));p++){yt.push(Math.pow(10,p));if(p<Math.floor(Math.log10(c.y[1])))for(var m=2;m<10;m++)s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(m*Math.pow(10,p)),y2:Y(m*Math.pow(10,p)),stroke:"#f0f0ea"}))}}
+ else yt=nice(c.y[0],c.y[1],6);
+ yt.forEach(function(v){s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:v==0&&!lg?INK:"#e3e3dc","stroke-width":v==0&&!lg?1.2:1}));
+  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},lg?(v>=1?v:v)+"":+v.toPrecision(6)))});
+ var xt=nice(c.x[0],c.x[1],c.xn||8);
+ xt.forEach(function(v){s.appendChild(E("line",{x1:X(v),x2:X(v),y1:T,y2:H-B,stroke:"#ececE6"}));s.appendChild(E("line",{x1:X(v),x2:X(v),y1:H-B,y2:H-B+5,stroke:INK}));
+  s.appendChild(E("text",{x:X(v),y:H-B+20,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},+v.toPrecision(6)))});
+ s.appendChild(E("rect",{x:L,y:T,width:PW,height:PH,fill:"none",stroke:INK}));
+ s.appendChild(E("text",{x:L+PW/2,y:H-10,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK},c.xl));
+ var yy=T+PH/2;s.appendChild(E("text",{x:16,y:yy,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK,transform:"rotate(-90 16 "+yy+")"},c.yl));
+ var g=E("g",{"clip-path":"url(#"+cp+")"});s.appendChild(g);
+ (c.hl||[]).forEach(function(l){g.appendChild(E("line",{x1:L,x2:W-R,y1:Y(l.y),y2:Y(l.y),stroke:RED,"stroke-dasharray":"6 4","stroke-width":1.3}))});
+ (c.vl||[]).forEach(function(l){g.appendChild(E("line",{x1:X(l.x),x2:X(l.x),y1:T,y2:H-B,stroke:RED,"stroke-dasharray":"6 4","stroke-width":1.3}))});
+ c.series.forEach(function(se){var d="",pen=false;for(var i=0;i<se.x.length;i++){var y=se.y[i];if(y===null||!isFinite(y)){pen=false;continue}d+=(pen?"L":"M")+X(se.x[i]).toFixed(1)+" "+cl(Y(y)).toFixed(1);pen=true}
+  g.appendChild(E("path",{d:d,fill:"none",stroke:se.color,"stroke-width":se.w||2,"stroke-dasharray":se.dash||"none","stroke-linejoin":"round"}))});
+ (c.hl||[]).forEach(function(l){s.appendChild(E("text",{x:L+8,y:Y(l.y)-5,"text-anchor":"start","font-size":11,"font-family":SANS,fill:RED},l.label))});
+ (c.vl||[]).forEach(function(l){s.appendChild(E("text",{x:X(l.x)+5,y:T+14,"font-size":11,"font-family":SANS,fill:RED},l.label))});
+ (c.marks||[]).forEach(function(m){s.appendChild(E("circle",{cx:X(m.x),cy:cl(Y(m.y)),r:5,fill:ACC,stroke:"#fff","stroke-width":1.5}));
+  if(m.label)s.appendChild(E("text",{x:X(m.x)+(m.dx||9),y:cl(Y(m.y))+(m.dy||-9),"font-size":12,"font-family":MONO,fill:ACC,"text-anchor":m.anchor||"start"},m.label))});
+ c.series.forEach(function(se,i){if(!se.name)return;var lx=L+i*190,ly=20;
+  s.appendChild(E("line",{x1:lx,x2:lx+26,y1:ly-3,y2:ly-3,stroke:se.color,"stroke-width":2,"stroke-dasharray":se.dash||"none"}));
+  s.appendChild(E("text",{x:lx+32,y:ly,"font-size":12,"font-family":SANS,fill:INK},se.name))});
+ if(c.time&&curT!==null){var cx0=X(Math.max(c.x[0],Math.min(c.x[1],curT)));var cg=E("g",{});cg.appendChild(E("line",{x1:cx0,x2:cx0,y1:T-6,y2:H-B,stroke:INK,"stroke-width":1.6}));cg.appendChild(E("rect",{x:cx0-4,y:T-10,width:8,height:8,fill:INK}));s.appendChild(cg);s._cur=cg}
+ if(s._hx!==undefined){var hx=s._hx;s.appendChild(E("line",{x1:X(hx),x2:X(hx),y1:T,y2:H-B,stroke:INK,"stroke-dasharray":"3 3"}));
+  var out=c.xs+" = "+f1(hx);c.series.forEach(function(se){if(!se.name)return;var bi=0,bd=1e99;for(var i=0;i<se.x.length;i++){var dd=Math.abs(se.x[i]-hx);if(dd<bd){bd=dd;bi=i}}var v=se.y[bi];out+="    "+se.name+" = "+(v===null||v===undefined?"n/a":Math.abs(v)>=1000?v.toExponential(2):f2(v))});
+  $(id+"_r").textContent=out}
+ else $(id+"_r").innerHTML="Move the pointer over the plot to read values.";
+ if(!s._h){s._h=1;s.addEventListener("mousemove",function(e){var g=s._g,rc=s.getBoundingClientRect(),px=(e.clientX-rc.left)*960/rc.width;if(px<g.L||px>g.L+g.PW)return;var cc=s._c;s._hx=cc.x[0]+(px-g.L)/g.PW*(cc.x[1]-cc.x[0]);plot(id,cc)});
+  s.addEventListener("mouseleave",function(){s._hx=undefined;plot(id,s._c)})}
+}
+function clear(id){var s=$(id);s.innerHTML="";}
+function span(a,t,f){var sp=[],st=null;for(var i=0;i<a.length;i++){var on=f(a[i]);if(on&&st===null)st=t[i];if(!on&&st!==null){sp.push({x1:st,x2:t[i]});st=null}}if(st!==null)sp.push({x1:st,x2:t[t.length-1]});return sp}
+function mx(a){var m=0;a.forEach(function(v){if(v!==null)m=Math.max(m,Math.abs(v))});return m}
+function niceMax(v){var t=nice(0,v*1.02,5);return t[t.length-1]>=v?t[t.length-1]:t[t.length-1]*1.2}
+
+/* sky plot */
+function conePoly(c,zk,cx,cy,Rr){ // c: unit ENU vector
+ var a=Math.abs(c[2])<.9?[0,0,1]:[1,0,0];
+ var b=[c[1]*a[2]-c[2]*a[1],c[2]*a[0]-c[0]*a[2],c[0]*a[1]-c[1]*a[0]];var bl=Math.hypot(b[0],b[1],b[2]);b=b.map(function(v){return v/bl});
+ a=[b[1]*c[2]-b[2]*c[1],b[2]*c[0]-b[0]*c[2],b[0]*c[1]-b[1]*c[0]];
+ var pts=[];for(var k=0;k<=72;k++){var ph=k*Math.PI/36,p=[0,1,2].map(function(i){return Math.cos(zk)*c[i]+Math.sin(zk)*(Math.cos(ph)*a[i]+Math.sin(ph)*b[i])});
+  var az=Math.atan2(p[0],p[1]),el=Math.max(0,Math.atan2(p[2],Math.hypot(p[0],p[1])))*R2D,r=Rr*(90-el)/90;pts.push((cx+r*Math.sin(az)).toFixed(1)+","+(cy-r*Math.cos(az)).toFixed(1))}
+ return pts.join(" ")}
+function sky(Pz,S,zk){
+ var s=$("sky");s.innerHTML="";var W=560,cx=280,cy=240,Rr=200,A=Pz.A;
+ function P(az,el){var r=Rr*(90-el)/90,a=az*D2R;return [cx+r*Math.sin(a),cy-r*Math.cos(a)]}
+ s.appendChild(E("rect",{x:0,y:0,width:W,height:520,fill:"#fff",stroke:"#cfcfc8"}));
+ [0,30,60].forEach(function(el){s.appendChild(E("circle",{cx:cx,cy:cy,r:Rr*(90-el)/90,fill:"none",stroke:el==0?INK:"#cfcfc8"}));
+  if(el>0)s.appendChild(E("text",{x:cx+4,y:cy-Rr*(90-el)/90-3,"font-size":11,"font-family":MONO,fill:"#666"},el+"\u00b0"))});
+ for(var a=0;a<360;a+=30){var p=P(a,0);s.appendChild(E("line",{x1:cx,y1:cy,x2:p[0],y2:p[1],stroke:"#e3e3dc"}));
+  var q=[cx+(Rr+14)*Math.sin(a*D2R),cy-(Rr+14)*Math.cos(a*D2R)];var lab=a==0?"N":a==90?"E":a==180?"S":a==270?"W":a;
+  s.appendChild(E("text",{x:q[0],y:q[1]+4,"text-anchor":"middle","font-size":a%90==0?13:11,"font-family":a%90==0?SANS:MONO,fill:INK,"font-weight":a%90==0?"700":"400"},lab))}
+ if(zk!==null){var pol=E("polygon",{points:conePoly([0,0,1],zk,cx,cy,Rr),fill:"#d9d9d0",stroke:INK,"stroke-width":1});s.appendChild(pol)}
+ if(zk!==null){var al=S.xaz*D2R;[0,Math.PI].forEach(function(o){var c=[Math.sin(al+o),Math.cos(al+o),0];s.appendChild(E("polygon",{points:conePoly(c,zk,cx,cy,Rr),fill:"none",stroke:INK,"stroke-dasharray":"4 3"}))})}
+ var d="";for(var i=0;i<A.t.length;i++){var pp=P(A.az[i]%360,A.el[i]);d+=(i?"L":"M")+pp[0].toFixed(1)+" "+pp[1].toFixed(1)}
+ s.appendChild(E("path",{d:d,fill:"none",stroke:ACC,"stroke-width":2.2}));
+ var n=A.t.length-1,p0=P(A.az[0]%360,A.el[0]),p1=P(A.az[n]%360,A.el[n]);
+ s.appendChild(E("circle",{cx:p0[0],cy:p0[1],r:4.5,fill:ACC}));s.appendChild(E("text",{x:p0[0]+8,y:p0[1]-7,"font-size":12,"font-family":SANS,fill:ACC},"start"));
+ s.appendChild(E("circle",{cx:p1[0],cy:p1[1],r:4.5,fill:"#fff",stroke:ACC,"stroke-width":2}));s.appendChild(E("text",{x:p1[0]+8,y:p1[1]+14,"font-size":12,"font-family":SANS,fill:ACC},"end"));
+ s.appendChild(E("rect",{x:14,y:470,width:12,height:12,fill:"#d9d9d0",stroke:INK}));s.appendChild(E("text",{x:32,y:481,"font-size":12,"font-family":SANS,fill:INK},"az/el keyhole (zenith cone)"));
+ s.appendChild(E("rect",{x:14,y:490,width:12,height:12,fill:"none",stroke:INK,"stroke-dasharray":"3 2"}));s.appendChild(E("text",{x:32,y:501,"font-size":12,"font-family":SANS,fill:INK},"X/Y limit (horizon, along X axis)"));
+ $("sky_r").textContent="Peak elevation "+f1(Pz.peakEl)+" deg; keyhole cone radius "+(zk===null?"n/a":f1(zk*R2D)+" deg")}
+
+var last=null;
+function readS(){var S={};ids.forEach(function(i){S[i]=parseFloat($(i).value)});return S}
+function rowsHtml(rows){return rows.map(function(r){return "<tr><td>"+r[0]+"</td><td class='sym'>"+(r[1]||"")+"</td><td class='num'>"+r[2]+"</td><td class='unit'>"+r[3]+"</td><td class='note'>"+(r[4]||"")+"</td></tr>"}).join("")}
+function update(){
+ var S=readS();
+ if(ids.some(function(i){return !isFinite(S[i])})||S.h<=0||S.mask<0||S.mask>=89||S.smax<=0||S.bw<=0||S.smaxscan<=0||S.smaxscan>=90||Math.abs(S.lat)>=90||S.inc<=0||S.inc>=180){return}
+ var Pz=pass(S,0.25),m=$("msg");
+ var figs=["f1","f2","f3","sky","f5","f6","f7","f8","f9","f10","f11"];
+ if(Pz.none){m.style.display="block";m.textContent="No pass reaches the elevation mask for these inputs (peak elevation "+f1(Pz.peakEl)+" deg). Reduce the RAAN offset, lower the mask, or change inclination or latitude.";unhook3d();figs.forEach(clear);$("tb2").innerHTML="";$("tb3").innerHTML="";$("tbk").innerHTML="";}
+ else{m.style.display="none";
+ var A=Pz.A,tt=A.t,xr=[tt[0],tt[tt.length-1]],smax=S.smax,smr=smax*D2R;
+ var wpd=Pz.wp*R2D,ratio=Pz.wp/smr,zk=ratio<1?Math.asin(ratio):null;
+ var n=A.t.length-1;
+ $("tb2").innerHTML=rowsHtml([
+  ["Peak elevation","<i>&epsilon;</i><sub>max</sub>",f2(Pz.peakEl),"deg","Closest approach"],
+  ["Time above mask","<i>T</i><sub>pass</sub>",f1(Pz.dur),"s",""],
+  ["Slant range at closest approach","<i>&rho;</i><sub>min</sub>",f1(Pz.rhoMin),"km",""],
+  ["Start azimuth","","%".replace("%",f1(((A.az[0]%360)+360)%360)),"deg","At rising"],
+  ["End azimuth","",f1(((A.az[n]%360)+360)%360),"deg","At setting"],
+  ["Orbital period","<i>P</i>",f1(2*Math.PI/Pz.o.n/60),"min","Eq. (1)"],
+  ["Peak sky angular rate","<i>&omega;</i><sub>p</sub>",f3(wpd),"deg/s","At closest approach, includes Earth rotation"]]);
+ var tail=function(v){return isFinite(v)?(v>=1000?v.toExponential(2):v<0.1?f3(v):f2(v)):"n/a"};
+ $("tbk").innerHTML="<tr><td>Sky angular rate</td><td class='c'>&omega;<sub>p</sub> = "+f3(wpd)+" deg/s</td></tr><tr><td>Maximum slew rate</td><td class='c'>&Omega;<sub>max</sub> = "+f2(smax)+" deg/s</td></tr><tr><td>Keyhole cone radius</td><td class='c'>"+(zk===null?"whole sky (&omega;<sub>p</sub> &ge; &Omega;<sub>max</sub>)":"z<sub>k</sub> = "+f2(zk*R2D)+" deg")+"</td></tr><tr><td>Pass peak elevation</td><td class='c'>"+f2(Pz.peakEl)+" deg</td></tr><tr><td>Pass enters keyhole</td><td class='c'>"+(zk!==null&&Pz.peakEl>90-zk*R2D?"yes":"no")+"</td></tr>";
+ // fig 1
+ plot("f1",{time:true,x:xr,y:[0,Math.max(90,niceMax(Math.max.apply(null,A.az)))],xl:"Time from closest approach (s)",yl:"Angle (deg)",xs:"t (s)",series:[{x:tt,y:A.az,color:ACC,name:"Azimuth"},{x:tt,y:A.el,color:INK,dash:"7 4",name:"Elevation"}]});
+ // fig 2
+ var ry=niceMax(Math.max(smax*1.3,Math.min(mx(A.azr),3*smax)));
+ plot("f2",{time:true,x:xr,y:[0,ry],xl:"Time from closest approach (s)",yl:"Required rate (deg/s)",xs:"t (s)",
+  spans:span(A.azr,tt,function(v){return Math.abs(v)>smax}),hl:[{y:smax,label:"max slew rate"}],
+  series:[{x:tt,y:A.azr.map(Math.abs),color:ACC,name:"Azimuth rate"},{x:tt,y:A.elr.map(Math.abs),color:INK,dash:"7 4",name:"Elevation rate"}]});
+ // fig 3
+ var ay=niceMax(Math.max(Math.min(mx(A.aza),4*mx(A.ela)+0.01),1.2*mx(A.ela),0.01));
+ plot("f3",{time:true,x:xr,y:[0,ay],xl:"Time from closest approach (s)",yl:"Required acceleration (deg/s\u00b2)",xs:"t (s)",
+  series:[{x:tt,y:A.aza.map(Math.abs),color:ACC,name:"Azimuth accel."},{x:tt,y:A.ela.map(Math.abs),color:INK,dash:"7 4",name:"Elevation accel."}]});
+ sky(Pz,S,zk);
+ // sweep
+ var sw=sweep(S),pe=sw.map(function(p){return p.pe}),Ek=null;
+ for(var i=0;i<sw.length;i++){if(sw[i].azr>smax){if(i==0)Ek=sw[0].pe;else{var l0=Math.log(sw[i-1].azr),l1=Math.log(sw[i].azr),f=(Math.log(smax)-l0)/(l1-l0);Ek=sw[i-1].pe+f*(sw[i].pe-sw[i-1].pe)}break}}
+ var x0=Math.floor(S.mask/5)*5;
+ var sp5=Ek!==null?[{x1:Ek,x2:90}]:[];
+ plot("f5",{x:[x0,90],xn:9,ylog:true,y:[0.1,10000],xl:"Peak elevation of pass (deg)",yl:"Peak azimuth rate (deg/s, log scale)",xs:"peak el (deg)",spans:sp5,
+  hl:[{y:smax,label:"max slew rate"}],series:[{x:pe,y:sw.map(function(p){return p.azr}),color:ACC,name:"Azimuth rate"}],
+  marks:[{x:Pz.peakEl,y:Math.min(9000,Math.max(0.12,Pz.az.rate)),label:"this pass",dx:-9,anchor:"end"}]});
+ $("f5_r").dataset.ek=Ek===null?"":Ek;
+ // fig 6-8
+ plot("f6",{time:true,x:xr,y:[-90,90],xl:"Time from closest approach (s)",yl:"Mount angle (deg)",xs:"t (s)",series:[{x:tt,y:A.X,color:ACC,name:"X angle"},{x:tt,y:A.Y,color:INK,dash:"7 4",name:"Y angle"}]});
+ plot("f7",{time:true,x:xr,y:[0,ry],xl:"Time from closest approach (s)",yl:"Required rate (deg/s)",xs:"t (s)",hl:[{y:smax,label:"max slew rate"}],
+  series:[{x:tt,y:A.Xr.map(Math.abs),color:ACC,name:"X rate"},{x:tt,y:A.Yr.map(Math.abs),color:INK,name:"Y rate"},{x:tt,y:A.azr.map(Math.abs),color:"#8a8a8a",dash:"7 4",name:"Az/el azimuth rate"}]});
+ plot("f8",{x:[x0,90],xn:9,ylog:true,y:[0.1,10000],xl:"Peak elevation of pass (deg)",yl:"Peak required rate (deg/s, log scale)",xs:"peak el (deg)",hl:[{y:smax,label:"max slew rate"}],
+  series:[{x:pe,y:sw.map(function(p){return p.azr}),color:ACC,name:"Az/el (azimuth)"},{x:pe,y:sw.map(function(p){return p.xyr}),color:INK,dash:"7 4",name:"X/Y (larger axis)"}]});
+ // ESA
+ var limit=S.smaxscan;
+ plot("f9",{time:true,x:xr,y:[0,Math.max(90,limit)],xl:"Time from closest approach (s)",yl:"Scan angle from normal (deg)",xs:"t (s)",hl:[{y:limit,label:"scan limit"}],spans:span(A.scan,tt,function(v){return v>limit}),series:[{x:tt,y:A.scan,color:ACC,name:"Scan angle"}]});
+ var gmin=Math.min(-6,Math.floor((S.nexp*10*Math.log10(Math.cos(Math.min(limit,89)*D2R))-1)/2)*2);
+ plot("f10",{time:true,x:xr,y:[gmin,0],xl:"Time from closest approach (s)",yl:"Gain relative to boresight (dB)",xs:"t (s)",spans:span(A.scan,tt,function(v){return v>limit}),series:[{x:tt,y:A.g,color:ACC,name:"Relative gain"}]});
+ plot("f11",{time:true,x:xr,y:[1,Math.max(3,Math.ceil(1/Math.cos(Math.min(limit,85)*D2R)*1.05))],xl:"Time from closest approach (s)",yl:"Beamwidth factor 1/cos \u03b8",xs:"t (s)",spans:span(A.scan,tt,function(v){return v>limit}),series:[{x:tt,y:A.bwf.map(function(v){return Math.min(v,50)}),color:ACC,name:"Beam broadening"}]});
+ // table 3
+ var d=Pz.dur,pct=function(t){return f1(100*Math.max(0,1-t/d))};
+ var gm=Pz.esa.mingain;
+ $("tb3").innerHTML=
+  "<tr><td>Az/el mount</td><td class='c'>"+tail(Pz.az.rate)+"</td><td class='c'>"+tail(Pz.az.acc)+"</td><td class='c'>"+f1(Pz.az.tkey)+"</td><td class='c'>"+pct(Pz.az.tkey)+"</td><td class='c'>0.00 (boresight)</td></tr>"+
+  "<tr><td>X/Y mount</td><td class='c'>"+tail(Pz.xy.rate)+"</td><td class='c'>"+tail(Pz.xy.acc)+"</td><td class='c'>"+f1(Pz.xy.tkey)+"</td><td class='c'>"+pct(Pz.xy.tkey)+"</td><td class='c'>0.00 (boresight)</td></tr>"+
+  "<tr><td>Flat array, tilt "+f1(S.tilt)+"&deg;</td><td class='c'>none</td><td class='c'>none</td><td class='c'>"+f1(Pz.esa.tlost)+"</td><td class='c'>"+pct(Pz.esa.tlost)+"</td><td class='c'>"+f2(gm)+"</td></tr>";
+ $("f1").parentNode.title="";
+ hook3d(Pz,S,zk);
+ }
+ // pointing error (independent of pass)
+ var rss=Math.sqrt(S.mis*S.mis+S.enc*S.enc),b=S.bw;
+ var pts=[],se=[];[0.5*b,b,2*b].forEach(function(bw,k){var xs=[],ys=[];for(var j=0;j<=100;j++){var e=j/100*2*b;xs.push(e);ys.push(gaussLoss(e,bw))}se.push({x:xs,y:ys,color:k==1?ACC:k==0?INK:"#8a8a8a",dash:k==2?"7 4":(k==0?"2 3":"none"),name:"\u03b8\u2083 = "+f2(bw)+" deg"})});
+ plot("f12",{x:[0,2*b],xl:"Total pointing error, \u03b4 (deg)",yl:"Gain loss (dB)",xs:"\u03b4 (deg)",y:[0,12],series:se,marks:[{x:rss,y:gaussLoss(rss,b),label:f3(gaussLoss(rss,b))+" dB at "+f3(rss)+" deg",dx:14,dy:-30}],
+  hl:[{y:3,label:"3 dB (target at half-power point)"}]});
+ var lim=function(L){return b*Math.sqrt(L/12)};
+ $("tb4").innerHTML=[["Mount misalignment","<i>&delta;</i><sub>m</sub>",f3(S.mis),"deg"],["Encoder error","<i>&delta;</i><sub>e</sub>",f3(S.enc),"deg"],["Total error (root sum of squares)","<i>&delta;</i>",f3(rss),"deg"],["Half-power beamwidth","<i>&theta;</i><sub>3</sub>",f2(b),"deg"],["Error as fraction of beamwidth","<i>&delta;</i>/<i>&theta;</i><sub>3</sub>",f3(rss/b),"&ndash;"],["Gain loss","<i>L</i>",f3(gaussLoss(rss,b)),"dB"],["Error giving 0.5 dB loss","","&le; "+f3(lim(0.5)),"deg"],["Error giving 1 dB loss","","&le; "+f3(lim(1)),"deg"]].map(function(r){return "<tr><td>"+r[0]+"</td><td class='sym'>"+r[1]+"</td><td class='c'>"+r[2]+"</td><td class='unit'>"+r[3]+"</td></tr>"}).join("");
+}
+var eq=[
+["<i>n</i> = &radic;<span class='rt'><i>&mu;</i>/(<i>R</i><sub>e</sub> + <i>h</i>)<sup>3</sup></span>, &nbsp; <i>P</i> = 2&pi;/<i>n</i>","Circular-orbit mean motion and period; <i>&mu;</i> = 398600.4 km<sup>3</sup>/s<sup>2</sup>, <i>R</i><sub>e</sub> = 6371 km."],
+["<b>r</b><sub>ECEF</sub> = <b>R</b><sub>z</sub>(&minus;<i>&omega;</i><sub>e</sub><i>t</i>) <b>r</b><sub>ECI</sub>, &nbsp; <b>v</b><sub>ECEF</sub> = <b>R</b><sub>z</sub>(&minus;<i>&omega;</i><sub>e</sub><i>t</i>) <b>v</b><sub>ECI</sub> &minus; <b>&omega;</b><sub>e</sub> &times; <b>r</b><sub>ECEF</sub>","Rotation into the Earth-fixed frame; <i>&omega;</i><sub>e</sub> = 7.2921 &times; 10<sup>&minus;5</sup> rad/s."],
+["<i>az</i> = atan2(<i>E</i>, <i>N</i>), &nbsp; <i>el</i> = atan2(<i>U</i>, &radic;<span class='rt'><i>E</i><sup>2</sup> + <i>N</i><sup>2</sup></span>)","Azimuth from north and elevation, from the satellite position (<i>E</i>, <i>N</i>, <i>U</i>) in the site east-north-up frame."],
+["<i>az&#775;</i> = (<i>N</i> <i>E&#775;</i> &minus; <i>E</i> <i>N&#775;</i>)/(<i>E</i><sup>2</sup> + <i>N</i><sup>2</sup>)","Azimuth rate; the denominator goes to zero at the zenith, so the rate diverges for a zenith pass. Dots denote time derivatives."],
+["<i>az&#775;</i><sub>max</sub> &asymp; <i>&omega;</i><sub>p</sub> / cos <i>&epsilon;</i><sub>max</sub>","Peak azimuth rate for a pass with peak elevation <i>&epsilon;</i><sub>max</sub> and sky angular rate <i>&omega;</i><sub>p</sub>."],
+["<i>z</i><sub>k</sub> = arcsin(<i>&omega;</i><sub>p</sub> / <i>&Omega;</i><sub>max</sub>)","Keyhole cone radius for slew-rate limit <i>&Omega;</i><sub>max</sub>."],
+["<i>X</i> = atan2(<i>e</i>&prime;, <i>u</i>), &nbsp; <i>Y</i> = arcsin(<i>n</i>&prime;)","X/Y angles of the unit line-of-sight (<i>e</i>&prime;, <i>n</i>&prime;, <i>u</i>), with <i>n</i>&prime; along the lower axis. Singular only where the line of sight lies along that axis."],
+["cos <i>&theta;</i> = <b>p</b> &middot; <b>n</b><sub>panel</sub>","Scan angle <i>&theta;</i> between the line of sight <b>p</b> and the panel normal."],
+["<i>G</i><sub>rel</sub> = 10 <i>n</i> log<sub>10</sub>(cos <i>&theta;</i>) &nbsp; dB, &nbsp; <i>&theta;</i><sub>3</sub>(<i>&theta;</i>) = <i>&theta;</i><sub>3</sub>(0) / cos <i>&theta;</i>","Array scan loss and beam broadening, for <i>&theta;</i> &le; <i>&theta;</i><sub>max</sub>."],
+["<i>&delta;</i> = &radic;<span class='rt'><i>&delta;</i><sub>m</sub><sup>2</sup> + <i>&delta;</i><sub>e</sub><sup>2</sup></span>, &nbsp; <i>L</i> = 12 (<i>&delta;</i> / <i>&theta;</i><sub>3</sub>)<sup>2</sup> &nbsp; dB","Root-sum-square pointing error and Gaussian-beam gain loss; loss is 3 dB at <i>&delta;</i> = <i>&theta;</i><sub>3</sub>/2."]];
+$("eqs").innerHTML=eq.map(function(e,i){return "<div class='eq'><div class='f'>"+e[0]+"</div><div class='n'>("+(i+1)+")</div><div class='d'>"+e[1]+"</div></div>"}).join("");
+/* ---------- 3D view and playback ---------- */
+var S3=null,T3={ok:false,D:100},pb={i:0,tf:0,playing:false,last:null,speed:8,mode:"azel",view:"local"};
+var C_INK=0x1b1b1b,C_ACC=0x1f4e8c,C_GRY=0x9a9a92,C_LT=0xe6e6de,C_RED=0xa4261c,C_FILL=0xf1f1ec,C_FIX=0xeeeee8,C_MOV=0xdce6f3,C_BADF=0xf1cdc9;
+function V3(E_,N_,U_){return new THREE.Vector3(E_,U_,-N_)}
+function dirAzEl(az,el){var a=az*D2R,e=el*D2R;return V3(Math.cos(e)*Math.sin(a),Math.cos(e)*Math.cos(a),Math.sin(e))}
+function mkLine(pts,color,dash){var g=new THREE.BufferGeometry().setFromPoints(pts);var m=dash?new THREE.LineDashedMaterial({color:color,dashSize:2.2,gapSize:1.6}):new THREE.LineBasicMaterial({color:color});var l=new THREE.Line(g,m);if(dash)l.computeLineDistances();return l}
+function mkMesh(geo,color,opa,wire){var m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:color,side:THREE.DoubleSide,transparent:opa<1,opacity:opa,depthWrite:opa>=1}));var g=new THREE.Group();g.add(m);if(wire){g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,20),new THREE.LineBasicMaterial({color:wire})))}return g}
+function mkLabel(text,size,color){var c=document.createElement("canvas");c.width=256;c.height=64;var x=c.getContext("2d");x.font="600 30px Helvetica,Arial,sans-serif";x.fillStyle=color||"#1b1b1b";x.textAlign="center";x.textBaseline="middle";x.fillText(text,128,32);
+ var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(size*4,size,1);return sp}
+function liveLabel(lines,bad,wd){
+ var n=lines.length,W=400,H=34*n+14,c=document.createElement("canvas");c.width=W;c.height=H;var x=c.getContext("2d");
+ x.fillStyle="rgba(255,255,255,0.94)";x.fillRect(0,0,W,H);x.lineWidth=3;x.strokeStyle=bad?"#a4261c":"#1b1b1b";x.strokeRect(1.5,1.5,W-3,H-3);
+ x.textBaseline="middle";x.textAlign="left";
+ lines.forEach(function(t,k){x.font=(k==0?"700 25px":"500 24px")+" Helvetica,Arial,sans-serif";x.fillStyle=bad&&k>0?"#a4261c":(k==0?"#1b1b1b":"#333");x.fillText(t,12,7+17+k*34)});
+ var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(wd,wd*H/W,1);sp.renderOrder=10;return sp}
+function arcPts(u,v,r,n){var w=Math.acos(Math.max(-1,Math.min(1,u.dot(v)))),p=[];if(w<1e-6){return [u.clone().multiplyScalar(r),v.clone().multiplyScalar(r)]}
+ for(var k=0;k<=n;k++){var t=k/n;p.push(u.clone().multiplyScalar(Math.sin((1-t)*w)).add(v.clone().multiplyScalar(Math.sin(t*w))).multiplyScalar(r/Math.sin(w)))}return p}
+function quatTo(from,to){return new THREE.Quaternion().setFromUnitVectors(from.clone().normalize(),to.clone().normalize())}
+function coneAlong(dir,half,len,color,opa){var r=Math.tan(half)*len,g=new THREE.ConeGeometry(r,len,48,1,true);g.translate(0,-len/2,0);
+ var m=mkMesh(g,color,opa,color);m.quaternion.copy(quatTo(new THREE.Vector3(0,-1,0),dir));return m}
+function dispose(o){o.traverse(function(c){if(c.geometry)c.geometry.dispose();if(c.material){if(c.material.map)c.material.map.dispose();c.material.dispose()}})}
+function clearG(g){while(g.children.length){var c=g.children[0];g.remove(c);dispose(c)}}
+/* articulated parts */
+function part(geo,moving,noEdge){var fm=new THREE.MeshBasicMaterial({color:moving?C_MOV:C_FIX,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}),g=new THREE.Group();g.add(new THREE.Mesh(geo,fm));
+ var em=new THREE.LineBasicMaterial({color:moving?C_ACC:C_INK});if(!noEdge)g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),em));g.userData={fm:fm,em:em,moving:moving};return g}
+function setBad(list,bad){list.forEach(function(p){var u=p.userData;u.fm.color.setHex(bad?C_BADF:(u.moving?C_MOV:C_FIX));u.em.color.setHex(bad?C_RED:(u.moving?C_ACC:C_INK))})}
+function cyl(r,len,axis,c,moving){var p=part(new THREE.CylinderGeometry(r,r,len,28),moving);p.quaternion.copy(quatTo(new THREE.Vector3(0,1,0),axis));p.position.copy(c);return p}
+function box(w,h,d,c,moving){var p=part(new THREE.BoxGeometry(w,h,d),moving);p.position.copy(c);return p}
+function dimLine(p1,p2,tick,txt){var g=new THREE.Group();g.add(mkLine([p1,p2],C_INK));[p1,p2].forEach(function(p){g.add(mkLine([p.clone().sub(tick),p.clone().add(tick)],C_INK))});
+ var s=mkLabel(txt,5.5);s.position.copy(p1.clone().add(p2).multiplyScalar(.5)).add(tick.clone().multiplyScalar(2.6));g.add(s);return g}
+var DISH_R=9,DISH_OFF=4.5;
+function dishObj(){var a=DISH_R,th=42*D2R,Rs=a/Math.sin(th),g=new THREE.SphereGeometry(Rs,32,10,0,2*Math.PI,Math.PI-th,th);g.translate(0,Rs*Math.cos(th),0);
+ var grp=new THREE.Group(),p=part(g,true);grp.add(p);grp.userData.parts=[p];
+ grp.add(mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(0,7,0)],C_INK));
+ var f=new THREE.Mesh(new THREE.SphereGeometry(.7,10,8),new THREE.MeshBasicMaterial({color:C_INK}));f.position.y=7;grp.add(f);
+ grp.add(dimLine(new THREE.Vector3(-a,0,-a-3),new THREE.Vector3(a,0,-a-3),new THREE.Vector3(0,0,1.2),"D"));return grp}
+function init3d(){
+ if(!window.THREE){$("v3msg").style.display="block";return}
+ try{T3.r=new THREE.WebGLRenderer({canvas:$("cv3"),antialias:true,preserveDrawingBuffer:true})}catch(e){$("v3msg").style.display="block";return}
+ T3.ok=true;T3.r.setClearColor(0xffffff,1);
+ T3.sc=new THREE.Scene();T3.cam=new THREE.PerspectiveCamera(38,1,1,5000);
+ T3.ctl=new THREE.OrbitControls(T3.cam,$("cv3"));T3.ctl.enableDamping=false;T3.ctl.addEventListener("change",render3d);
+ T3.local=new THREE.Group();T3.earth=new THREE.Group();T3.sc.add(T3.local);T3.sc.add(T3.earth);
+ T3.stat=new THREE.Group();T3.mode=new THREE.Group();T3.trk=new THREE.Group();T3.dyn=new THREE.Group();
+ T3.local.add(T3.stat);T3.local.add(T3.mode);T3.local.add(T3.trk);T3.local.add(T3.dyn);
+ T3.eStat=new THREE.Group();T3.eDyn=new THREE.Group();T3.earth.add(T3.eStat);T3.earth.add(T3.eDyn);
+ buildStatic();resize3d();window.addEventListener("resize",resize3d);resetCam()}
+function resize3d(){if(!T3.ok)return;var c=$("cv3"),w=c.clientWidth,h=c.clientHeight;T3.r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));T3.r.setSize(w,h,false);T3.cam.aspect=w/h;T3.cam.updateProjectionMatrix();render3d()}
+function resetCam(){if(!T3.ok)return;var cam=T3.cam,ct=T3.ctl;
+ if(pb.view=="close"){if(pb.mode=="esa"){cam.position.set(30,16,42);ct.target.set(0,3,0)}else{cam.position.set(72,22,106);ct.target.set(0,-5,0)}}
+ else if(pb.view=="local"){cam.position.set(120,100,270);ct.target.set(0,30,0)}
+ else{var u=S3?S3.o.U:[0,0,1],ps=new THREE.Vector3(u[0],u[2],-u[1]);var p=ps.clone().multiplyScalar(150).add(new THREE.Vector3(60,40,60));cam.position.copy(p);ct.target.copy(ps.clone().multiplyScalar(63.71*.75))}
+ ct.maxPolarAngle=pb.view=='earth'?Math.PI:Math.PI*0.495;cam.updateProjectionMatrix();ct.update();render3d()}
+function buildStatic(){
+ var D=T3.D,g=T3.stat;
+ [0,30,60].forEach(function(el){var pts=[];for(var a=0;a<=360;a+=3){pts.push(dirAzEl(a,el).multiplyScalar(D))}g.add(mkLine(pts,el==0?C_INK:C_GRY))});
+ for(var a=0;a<360;a+=30){var pts=[];for(var e=0;e<=90;e+=3)pts.push(dirAzEl(a,e).multiplyScalar(D));g.add(mkLine(pts,C_LT))}
+ [["N",0],["E",90],["S",180],["W",270]].forEach(function(l){var s=mkLabel(l[0],11,"#1b1b1b");s.position.copy(dirAzEl(l[1],0).multiplyScalar(D*1.12));g.add(s)});
+ [30,60].forEach(function(el){var s=mkLabel(el+" deg",8,"#555");s.position.copy(dirAzEl(0,el).multiplyScalar(D*1.04));g.add(s)})}
+function buildEarth(){
+ var g=T3.eStat;clearG(g);var R=63.71,P=S3.Pz,o=P.o;
+ function e2v(p){return new THREE.Vector3(p[0]/100,p[2]/100,-p[1]/100)}
+ var sp=new THREE.SphereGeometry(R*0.999,48,24);g.add(new THREE.Mesh(sp,new THREE.MeshBasicMaterial({color:C_FILL})));
+ for(var la=-60;la<=60;la+=30){var pts=[];for(var lo=0;lo<=360;lo+=4){var f=la*D2R,l=lo*D2R;pts.push(e2v([RE*Math.cos(f)*Math.cos(l),RE*Math.cos(f)*Math.sin(l),RE*Math.sin(f)]))}g.add(mkLine(pts,la==0?C_INK:C_GRY))}
+ for(var lo=0;lo<360;lo+=30){var pts=[];for(var la=-90;la<=90;la+=4){var f=la*D2R,l=lo*D2R;pts.push(e2v([RE*Math.cos(f)*Math.cos(l),RE*Math.cos(f)*Math.sin(l),RE*Math.sin(f)]))}g.add(mkLine(pts,C_GRY))}
+ var site=e2v(o.site);var pin=new THREE.Mesh(new THREE.SphereGeometry(.9,12,10),new THREE.MeshBasicMaterial({color:C_INK}));pin.position.copy(site);g.add(pin);
+ var A=P.A,pts=[],ext=[];
+ for(var t=-1500;t<=1500;t+=10){ext.push(e2v(st(o,P.tp+t).pos))}
+ g.add(mkLine(ext,C_GRY));
+ for(var i=0;i<A.t.length;i+=4)pts.push(e2v(st(o,P.tp+A.t[i]).pos));
+ T3.eTrk=mkLine(pts,C_ACC);g.add(T3.eTrk);
+ var hd=new THREE.RingGeometry(10,10.15,48);var hm=new THREE.Mesh(hd,new THREE.MeshBasicMaterial({color:C_INK,side:THREE.DoubleSide}));hm.position.copy(site);hm.quaternion.copy(quatTo(new THREE.Vector3(0,0,1),new THREE.Vector3(o.U[0],o.U[2],-o.U[1])));g.add(hm);
+ var lb=mkLabel("site",5,"#1b1b1b");lb.position.copy(site.clone().multiplyScalar(1.08));g.add(lb);T3.eE=e2v}
+function buildTrack(){
+ var g=T3.trk;clearG(g);var A=S3.Pz.A,D=T3.D,pts=[];
+ for(var i=0;i<A.t.length;i++)pts.push(dirAzEl(A.az[i],A.el[i]).multiplyScalar(D));
+ g.add(mkLine(pts,C_GRY));
+ var geo=new THREE.BufferGeometry().setFromPoints(pts);T3.done=new THREE.Line(geo,new THREE.LineBasicMaterial({color:C_ACC}));g.add(T3.done);
+ [[0,"start"],[pts.length-1,"end"]].forEach(function(m){var s=mkLabel(m[1],8,"#1f4e8c");s.position.copy(pts[m[0]].clone().multiplyScalar(1.05));g.add(s)})}
+function groundDisc(y){var gd=new THREE.CircleGeometry(T3.D*1.12,64);gd.rotateX(-Math.PI/2);gd.translate(0,y,0);return mkMesh(gd,C_FILL,1,null)}
+function buildAzel(g){
+ var R={kind:"azel"},root=new THREE.Group(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);R.root=root;g.add(root);
+ root.add(groundDisc(-24));
+ root.add(cyl(9,1,Y,new THREE.Vector3(0,-23.5,0),false));
+ root.add(cyl(3,6,Y,new THREE.Vector3(0,-21,0),false));
+ root.add(cyl(7.5,1.2,Y,new THREE.Vector3(0,-17.4,0),false)); // stator ring
+ root.add(dimLine(new THREE.Vector3(18,-24,0),new THREE.Vector3(18,0,0),new THREE.Vector3(1.2,0,0),"height"));
+ var azG=new THREE.Group();root.add(azG);R.azG=azG;
+ R.tt=cyl(7,1.2,Y,new THREE.Vector3(0,-16.2,0),true);azG.add(R.tt);          // turntable (azimuth joint)
+ for(var k=0;k<12;k++){var a=k*30*D2R;azG.add(mkLine([new THREE.Vector3(Math.sin(a)*6,-15.58,-Math.cos(a)*6),new THREE.Vector3(Math.sin(a)*7,-15.58,-Math.cos(a)*7)],C_ACC))}
+ azG.add(mkLine([new THREE.Vector3(0,-15.58,0),new THREE.Vector3(0,-15.58,-7.4)],C_RED));  // zero mark
+ azG.add(box(22.8,1.4,4,new THREE.Vector3(0,-14.9,0),true));
+ [-1,1].forEach(function(s){azG.add(box(1.6,16.6,4,new THREE.Vector3(s*10.9,-7.3,0),true));azG.add(cyl(2.1,1.8,X,new THREE.Vector3(s*10.9,0,0),true))});
+ R.azAxis=mkLine([new THREE.Vector3(0,-27,0),new THREE.Vector3(0,22,0)],C_INK,true);azG.add(R.azAxis);
+ var elG=new THREE.Group();azG.add(elG);R.elG=elG;
+ R.ax=cyl(1.1,22,X,new THREE.Vector3(0,0,0),true);elG.add(R.ax);
+ elG.add(cyl(1.6,DISH_OFF-3,Y,new THREE.Vector3(0,(DISH_OFF-3)/2,0),true));
+ R.elAxis=mkLine([new THREE.Vector3(-17,0,0),new THREE.Vector3(17,0,0)],C_ACC,true);elG.add(R.elAxis);
+ R.dish=dishObj();R.dish.position.y=DISH_OFF;elG.add(R.dish);
+ R.bore=mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(0,T3.D,0)],C_ACC);elG.add(R.bore);
+ R.jAz=[R.tt];R.jEl=[R.ax];return R}
+function buildXY(g,S){
+ var R={kind:"xy"},root=new THREE.Group(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0),Z=new THREE.Vector3(0,0,1);R.root=root;g.add(root);
+ var fA=new THREE.Group();fA.rotation.y=-S.xaz*D2R;root.add(fA);R.fA=fA; // local -z = lower axis, +x = horizontal normal
+ fA.add(groundDisc(-24));
+ fA.add(box(12,1,42,new THREE.Vector3(0,-23.5,0),false));
+ [-1,1].forEach(function(s){fA.add(box(2.4,24,2.4,new THREE.Vector3(0,-12,s*16.5),false));fA.add(cyl(2.5,3.2,Z,new THREE.Vector3(0,0,s*16.5),false))});
+ fA.add(dimLine(new THREE.Vector3(8,-24,16.5),new THREE.Vector3(8,0,16.5),new THREE.Vector3(1.2,0,0),"height"));
+ var xG=new THREE.Group();fA.add(xG);R.xG=xG;
+ R.xAx=cyl(1.1,35,Z,new THREE.Vector3(0,0,0),true);xG.add(R.xAx);
+ var rg=new THREE.TorusGeometry(12,.55,8,56);rg.rotateX(Math.PI/2);R.ring=part(rg,true,true);xG.add(R.ring);
+ [-1,1].forEach(function(s){var c=cyl(2,2.4,X,new THREE.Vector3(s*12,0,0),true);xG.add(c);(R.xB=R.xB||[]).push(c)});
+ var pts=[];for(var a=0;a<=360;a+=6)pts.push(new THREE.Vector3(Math.sin(a*D2R)*12.55,0,Math.cos(a*D2R)*12.55));xG.add(mkLine(pts,C_ACC));
+ R.xAxis=mkLine([new THREE.Vector3(0,0,-20),new THREE.Vector3(0,0,20)],C_INK,true);xG.add(R.xAxis);
+ var yG=new THREE.Group();xG.add(yG);R.yG=yG;
+ R.yAx=cyl(.9,24,X,new THREE.Vector3(0,0,0),true);yG.add(R.yAx);
+ yG.add(cyl(1.6,DISH_OFF-3,Y,new THREE.Vector3(0,(DISH_OFF-3)/2,0),true));
+ R.yAxis=mkLine([new THREE.Vector3(-17,0,0),new THREE.Vector3(17,0,0)],C_ACC,true);yG.add(R.yAxis);
+ R.dish=dishObj();R.dish.position.y=DISH_OFF;yG.add(R.dish);
+ R.bore=mkLine([new THREE.Vector3(0,0,0),new THREE.Vector3(0,T3.D,0)],C_ACC);yG.add(R.bore);
+ R.jX=[R.xAx,R.ring].concat(R.xB);R.jY=[R.yAx];return R}
+function buildMode(){
+ var g=T3.mode,P=S3.Pz,S=S3.S,D=T3.D;clearG(g);T3.rig=null;
+ if(pb.mode=="azel"){T3.rig=buildAzel(g);if(S3.zk!==null)g.add(coneAlong(new THREE.Vector3(0,1,0),S3.zk,D*Math.cos(S3.zk),C_INK,.09))}
+ else if(pb.mode=="xy"){T3.rig=buildXY(g,S);var al=S.xaz*D2R,a=new THREE.Vector3(Math.sin(al),0,-Math.cos(al));
+  if(S3.zk!==null)[1,-1].forEach(function(sg){g.add(coneAlong(a.clone().multiplyScalar(sg),S3.zk,D*Math.cos(S3.zk),C_INK,.09))})}
+ else{
+  g.add(groundDisc(-4));var ped=mkMesh(new THREE.CylinderGeometry(1.3,2,4,20),C_FILL,1,C_INK);ped.position.y=-2;g.add(ped);var bs=mkMesh(new THREE.CylinderGeometry(5,5,.6,32),C_FILL,1,C_INK);bs.position.y=-4;g.add(bs);
+  var T=S.tilt*D2R,A=S.tazm*D2R,n=V3(Math.sin(T)*Math.sin(A),Math.sin(T)*Math.cos(A),Math.cos(T));
+  var box_=mkMesh(new THREE.BoxGeometry(14,.8,14),C_FILL,1,C_INK);box_.quaternion.copy(quatTo(new THREE.Vector3(0,1,0),n));g.add(box_);
+  g.add(mkLine([new THREE.Vector3(0,0,0),n.clone().multiplyScalar(D)],C_INK,true));
+  var lim=S.smaxscan*D2R;g.add(coneAlong(n,lim,D*Math.cos(lim),C_GRY,.12));T3.nrm=n}}
+function sw(c,t){return '<span style="display:inline-block;width:13px;height:11px;vertical-align:-1px;margin-right:5px;border:1px solid '+c+';background:'+t+'"></span>'}
+function legendText(){
+ var m=pb.mode,v=pb.view;
+ if(v=="earth")return "Earth-fixed frame, to scale (Earth radius 6371 km). Grey: orbit track over &plusmn;25 min. Blue: pass above the elevation mask. Ring at the site: local horizon.";
+ var sw3=sw("#1b1b1b","#eeeee8")+"fixed part &nbsp; "+sw("#1f4e8c","#dce6f3")+"moving part &nbsp; "+sw("#a4261c","#f1cdc9")+"joint beyond its rate or travel limit";
+ if(m=="esa")return "Flat array. Dark dashed: panel normal. Blue cone: beam, widened by 1/cos&theta; (angle exaggerated 4&times; for visibility). Arc: scan angle. Grey cone: scan limit. Marker and beam turn red beyond the scan limit.";
+ var parts=m=="azel"?"<b>Parts.</b> 1 base and pedestal (fixed); 2 azimuth joint: fixed stator ring and rotating turntable with a tick scale (red tick = zero azimuth, north); 3 yoke (tower) carried by the turntable; 4 elevation joint: trunnion housings on the yoke and the rotating axle; 5 dish on the axle; 6 boresight (blue line, the dish axis) and computed line of sight (grey dashed). Dashed vertical line: azimuth axis; dashed horizontal blue line: elevation axis. Grey cone: zenith keyhole."
+ :"<b>Parts.</b> 1 base with two fixed bearing columns; 2 lower (X) joint: axle along the X-axis direction in the fixed bearings, carrying a gimbal ring; 3 upper (Y) joint: bearings on the ring, orthogonal to the X axis, carrying the Y axle; 4 dish on the Y axle; 5 boresight (blue line) and computed line of sight (grey dashed). Dashed lines: X axis (dark) and Y axis (blue). Grey cones: approximate limit cones on the horizon along the X axis.";
+ return sw3+"<br>"+parts+" &nbsp;<b>Exploded</b> separates the stages along their axes (schematic)."}
+function rebuild3d(){
+ if(!T3.ok)return;
+ S3.o=S3.Pz.o;buildTrack();buildMode();buildEarth();
+ var n=S3.Pz.A.t.length;var sl=$("sl");sl.max=n-1;if(pb.i>n-1)pb.i=0;
+ $("v3leg").innerHTML=legendText();setIndex(pb.i,true)}
+/* pose: set joint rotations from the simulated angles; returns world boresight of the model */
+function applyPose(i){
+ var A=S3.Pz.A,R=T3.rig,ex=$("expl").checked;if(!R)return null;
+ if(R.kind=="azel"){R.azG.rotation.y=-A.az[i]*D2R;R.elG.rotation.x=(A.el[i]-90)*D2R;R.azG.position.y=ex?14:0;R.elG.position.y=ex?18:0;R.dish.position.y=DISH_OFF+(ex?10:0)}
+ else{R.xG.quaternion.setFromAxisAngle(new THREE.Vector3(0,0,-1),A.X[i]*D2R);R.yG.quaternion.setFromAxisAngle(new THREE.Vector3(1,0,0),-A.Y[i]*D2R);R.xG.position.y=ex?14:0;R.yG.position.y=ex?16:0;R.dish.position.y=DISH_OFF+(ex?10:0)}
+ R.root.updateMatrixWorld(true);R.dish.updateWorldMatrix(true,false);
+ return new THREE.Vector3(0,1,0).transformDirection(R.dish.matrixWorld)}
+function modelBoresight(i){return applyPose(i)}
+function wpos(o,v){return o.localToWorld(v.clone())}
+function ticks(g,center,u,v,r0,r1,angs,color){angs.forEach(function(a){var d=u.clone().multiplyScalar(Math.cos(a)).add(v.clone().multiplyScalar(Math.sin(a)));g.add(mkLine([center.clone().add(d.clone().multiplyScalar(r0)),center.clone().add(d.clone().multiplyScalar(r1))],color))})}
+function draw3d(){
+ if(!T3.ok||!S3)return;var P=S3.Pz,A=P.A,S=S3.S,i=pb.i,D=T3.D;
+ var az=A.az[i],el=A.el[i],p=dirAzEl(az,el),m=pb.mode;
+ var rmax={az:S.smax,el:S.elrmax,x:S.xrmax,y:S.yrmax};
+ var badAz=Math.abs(A.azr[i])>rmax.az,badEl=Math.abs(A.elr[i])>rmax.el;
+ var badX=Math.abs(A.Xr[i])>rmax.x||Math.abs(A.X[i])>S.xlim,badY=Math.abs(A.Yr[i])>rmax.y||Math.abs(A.Y[i])>S.ylim;
+ var bad=m=="azel"?(badAz||badEl):m=="xy"?(badX||badY):A.scan[i]>S.smaxscan;
+ var col=bad?C_RED:C_ACC,sat=p.clone().multiplyScalar(D);
+ T3.local.visible=pb.view!="earth";T3.earth.visible=pb.view=="earth";
+ T3.done.geometry.setDrawRange(0,i+1);
+ clearG(T3.dyn);var g=T3.dyn,O=new THREE.Vector3(0,0,0);
+ var sm=new THREE.Mesh(new THREE.SphereGeometry(2.3,16,12),new THREE.MeshBasicMaterial({color:col}));sm.position.copy(sat);g.add(sm);
+ var R=T3.rig;
+ if(m=="esa"){
+  g.add(mkLine([O,sat],col));
+  var n=T3.nrm;g.add(mkLine(arcPts(n,p,30,48),col));
+  var th=Math.acos(Math.max(-1,Math.min(1,n.dot(p))));var half=Math.min(1.2,0.5*S.bw*D2R/Math.max(0.2,Math.cos(th))*4);
+  g.add(coneAlong(p,half,D,col,.22))
+ }else if(R){
+  applyPose(i);
+  g.add(mkLine([O,sat],0x777777,true)); // computed line of sight
+  if(m=="azel"){
+   setBad(R.jAz,badAz);setBad(R.jEl,badEl);
+   var pv=wpos(R.elG,O),tc=wpos(R.azG,new THREE.Vector3(0,-15.6,0)),azm=((az%360)+360)%360;
+   var aa=[];for(var a=0;a<=azm;a+=2)aa.push(new THREE.Vector3(Math.sin(a*D2R)*13,0,-Math.cos(a*D2R)*13).add(tc));aa.push(new THREE.Vector3(Math.sin(azm*D2R)*13,0,-Math.cos(azm*D2R)*13).add(tc));
+   g.add(mkLine(aa,badAz?C_RED:C_ACC));
+   g.add(mkLine([tc,tc.clone().add(new THREE.Vector3(0,0,-16))],C_INK,true));
+   g.add(mkLine([tc,tc.clone().add(new THREE.Vector3(Math.sin(azm*D2R)*13,0,-Math.cos(azm*D2R)*13))],badAz?C_RED:C_ACC));
+   var nl=mkLabel("N",5);nl.position.copy(tc.clone().add(new THREE.Vector3(0,0,-19)));g.add(nl);
+   var ep=[],hz=new THREE.Vector3(Math.sin(az*D2R),0,-Math.cos(az*D2R));
+   for(var e=0;e<=el;e+=Math.max(.5,el/60))ep.push(dirAzEl(az,e).multiplyScalar(24).add(pv));ep.push(dirAzEl(az,el).multiplyScalar(24).add(pv));
+   g.add(mkLine(ep,badEl?C_RED:C_ACC));g.add(mkLine([pv,pv.clone().add(hz.clone().multiplyScalar(24))],C_INK,true));
+   var l1=liveLabel(["AZIMUTH JOINT","az "+f1(azm)+" deg","rate "+f1(A.azr[i])+" deg/s  max "+f1(rmax.az)],badAz,32);l1.position.set(36,-14,0);g.add(l1);
+   g.add(mkLine([l1.position.clone().add(new THREE.Vector3(-17,0,0)),tc.clone().add(new THREE.Vector3(7,0,0))],C_INK));
+   var l2=liveLabel(["ELEVATION JOINT","el "+f1(el)+" deg","rate "+f1(A.elr[i])+" deg/s  max "+f1(rmax.el)],badEl,32);l2.position.set(-34,16,0);g.add(l2);
+   g.add(mkLine([l2.position.clone().add(new THREE.Vector3(17,0,0)),wpos(R.elG,new THREE.Vector3(10.9,0,0))],C_INK));
+   var l3=liveLabel(["BASE (fixed)"],false,22);l3.position.set(-36,-22,0);g.add(l3);g.add(mkLine([l3.position.clone().add(new THREE.Vector3(11,0,0)),new THREE.Vector3(-3,-21,0)],C_INK));
+   var l4=mkLabel("boresight",6,"#1f4e8c");l4.position.copy(p.clone().multiplyScalar(36).add(pv));g.add(l4);
+  }else{
+   setBad(R.jX,badX);setBad(R.jY,badY);
+   var al=S.xaz*D2R,a_=new THREE.Vector3(Math.sin(al),0,-Math.cos(al)),ed=new THREE.Vector3(Math.cos(al),0,Math.sin(al)),up=new THREE.Vector3(0,1,0);
+   var Xr=A.X[i]*D2R,Yr=A.Y[i]*D2R;
+   var rX=ed.clone().multiplyScalar(Math.sin(Xr)).add(up.clone().multiplyScalar(Math.cos(Xr)));
+   var xp=wpos(R.xG,O),yp=wpos(R.yG,O);
+   g.add(mkLine(arcPts(up,rX,26,40).map(function(v){return v.add(xp)}),badX?C_RED:C_ACC));
+   g.add(mkLine([xp,xp.clone().add(up.clone().multiplyScalar(26))],C_INK,true));g.add(mkLine([xp,xp.clone().add(rX.clone().multiplyScalar(26))],badX?C_RED:C_ACC));
+   ticks(g,xp,up,ed,24,29,[S.xlim*D2R,-S.xlim*D2R],C_RED);
+   g.add(mkLine(arcPts(rX,p,30,40).map(function(v){return v.add(yp)}),badY?C_RED:C_ACC));
+   g.add(mkLine([yp,yp.clone().add(rX.clone().multiplyScalar(30))],C_INK,true));
+   [1,-1].forEach(function(s){var d=rX.clone().multiplyScalar(Math.cos(S.ylim*D2R)).add(a_.clone().multiplyScalar(s*Math.sin(S.ylim*D2R)));g.add(mkLine([yp.clone().add(d.clone().multiplyScalar(28)),yp.clone().add(d.clone().multiplyScalar(33))],C_RED))});
+   var l1=liveLabel(["X JOINT (lower axis)","X "+f1(A.X[i])+" deg  (limit +/-"+f1(S.xlim)+")","rate "+f1(A.Xr[i])+" deg/s  max "+f1(rmax.x)],badX,32);l1.position.set(-32,-12,10);g.add(l1);
+   g.add(mkLine([l1.position.clone().add(new THREE.Vector3(17,0,0)),wpos(R.fA,new THREE.Vector3(0,0,-16.5))],C_INK));
+   var l2=liveLabel(["Y JOINT (upper axis)","Y "+f1(A.Y[i])+" deg  (limit +/-"+f1(S.ylim)+")","rate "+f1(A.Yr[i])+" deg/s  max "+f1(rmax.y)],badY,32);l2.position.set(26,30,0);g.add(l2);
+   g.add(mkLine([l2.position.clone().add(new THREE.Vector3(-17,0,0)),wpos(R.yG,new THREE.Vector3(12,0,0))],C_INK));
+   var l3=liveLabel(["BASE (fixed)"],false,22);l3.position.set(36,-22,0);g.add(l3);g.add(mkLine([l3.position.clone().add(new THREE.Vector3(-11,0,0)),wpos(R.fA,new THREE.Vector3(0,-22,0))],C_INK));
+   var l4=mkLabel("boresight",6,"#1f4e8c");l4.position.copy(p.clone().multiplyScalar(36).add(yp));g.add(l4);
+  }
+ }
+ g.updateMatrixWorld(true);
+ var e=T3.eDyn;clearG(e);
+ var s2=st(P.o,P.tp+A.t[i]),ev=T3.eE(s2.pos);
+ var m2=new THREE.Mesh(new THREE.SphereGeometry(1.6,14,10),new THREE.MeshBasicMaterial({color:col}));m2.position.copy(ev);e.add(m2);
+ e.add(mkLine([T3.eE(P.o.site),ev],col))}
+function render3d(){if(!T3.ok)return;T3.r.render(T3.sc,T3.cam)}
+var liveRows=[["Time from closest approach","t","s"],["Azimuth","az","deg"],["Elevation","el","deg"],["Slant range","rho","km"],["X angle","X","deg"],["Y angle","Y","deg"],["Azimuth rate","azr","deg/s"],["Elevation rate","elr","deg/s"],["X rate","Xr","deg/s"],["Y rate","Yr","deg/s"],["Array scan angle","scan","deg"],["Array relative gain","g","dB"]];
+$("live").innerHTML=liveRows.map(function(r){return "<tr><td>"+r[0]+"</td><td id='lv_"+r[1]+"'></td><td class='u'>"+r[2]+"</td></tr>"}).join("")+
+ "<tr class='st'><td>Az/el mount</td><td id='lv_s1' colspan='2'></td></tr><tr class='st'><td>X/Y mount</td><td id='lv_s2' colspan='2'></td></tr><tr class='st'><td>Flat array</td><td id='lv_s3' colspan='2'></td></tr>";
+function setS(id,ok,t){var e=$(id);e.textContent=t;e.className=ok?"good":"bad";e.style.textAlign="right"}
+function updateLive(){
+ if(!S3)return;var P=S3.Pz,A=P.A,S=S3.S,i=pb.i;
+ var set=function(k,v){$("lv_"+k).textContent=v};
+ set("t",f2(A.t[i]));set("az",f2(((A.az[i]%360)+360)%360));set("el",f2(A.el[i]));set("rho",f1(A.rho[i]));set("X",f2(A.X[i]));set("Y",f2(A.Y[i]));
+ set("azr",f2(A.azr[i]));set("elr",f2(A.elr[i]));set("Xr",f2(A.Xr[i]));set("Yr",f2(A.Yr[i]));set("scan",f2(A.scan[i]));set("g",A.g[i]===null?"n/a":f2(A.g[i]));
+ var why=[];if(Math.abs(A.azr[i])>S.smax)why.push("az rate");if(Math.abs(A.elr[i])>S.elrmax)why.push("el rate");
+ setS("lv_s1",!why.length,why.length?"limit: "+why.join(", "):"tracking");
+ var w2=[];if(Math.abs(A.Xr[i])>S.xrmax)w2.push("X rate");if(Math.abs(A.Yr[i])>S.yrmax)w2.push("Y rate");if(Math.abs(A.X[i])>S.xlim)w2.push("X travel");if(Math.abs(A.Y[i])>S.ylim)w2.push("Y travel");
+ setS("lv_s2",!w2.length,w2.length?"limit: "+w2.join(", "):"tracking");
+ setS("lv_s3",A.scan[i]<=S.smaxscan,A.scan[i]<=S.smaxscan?"within scan limit":"beyond scan limit");
+ $("tlab").textContent="t = "+f2(A.t[i])+" s  ("+(i+1)+" / "+A.t.length+")"}
+function updateCursors(){
+ if(!S3)return;curT=S3.Pz.A.t[pb.i];
+ ["f1","f2","f3","f6","f7","f9","f10","f11"].forEach(function(id){var s=$(id);if(!s._c||!s._g)return;var c=s._c,x=s._g.X(Math.max(c.x[0],Math.min(c.x[1],curT)));
+  if(!s._cur||!s._cur.parentNode){plot(id,c);return}
+  var l=s._cur.querySelector("line"),r=s._cur.querySelector("rect");l.setAttribute("x1",x);l.setAttribute("x2",x);r.setAttribute("x",x-4)})}
+function setIndex(i,force){
+ if(!S3)return;var n=S3.Pz.A.t.length;i=Math.max(0,Math.min(n-1,i));pb.i=i;pb.tf=i*S3.Pz.dt;
+ $("sl").value=i;updateLive();draw3d();render3d();updateCursors()}
+function play(on){pb.playing=on;$("bPlay").textContent=on?"Pause":"Play";pb.last=null;if(on)requestAnimationFrame(tick)}
+function tick(ts){
+ if(!pb.playing||!S3)return;if(pb.last===null)pb.last=ts;var dt=Math.min(0.1,(ts-pb.last)/1000);pb.last=ts;
+ var P=S3.Pz,n=P.A.t.length;pb.tf+=dt*pb.speed;var i=Math.round(pb.tf/P.dt);
+ if(i>=n){if($("loop").checked){pb.tf=0;i=0}else{pb.tf=(n-1)*P.dt;i=n-1;setIndex(i);play(false);return}}
+ if(i!==pb.i){var tf=pb.tf;setIndex(i);pb.tf=tf}
+ requestAnimationFrame(tick)}
+$("bPlay").addEventListener("click",function(){if(S3&&!pb.playing&&pb.i>=S3.Pz.A.t.length-1)setIndex(0);play(!pb.playing)});
+$("bRestart").addEventListener("click",function(){setIndex(0)});
+$("bBack").addEventListener("click",function(){setIndex(pb.i-Math.round(1/S3.Pz.dt))});
+$("bFwd").addEventListener("click",function(){setIndex(pb.i+Math.round(1/S3.Pz.dt))});
+$("spd").addEventListener("change",function(){pb.speed=parseFloat(this.value)});
+$("sl").addEventListener("input",function(){setIndex(parseInt(this.value,10))});
+$("rv").addEventListener("click",resetCam);
+$("expl").addEventListener("change",function(){if(S3&&T3.ok){draw3d();render3d()}});
+function seg(id,key,fn){Array.prototype.forEach.call($(id).querySelectorAll("button"),function(b){b.addEventListener("click",function(){fn(b.dataset[key])})})}
+function setSeg(id,key,val){Array.prototype.forEach.call($(id).querySelectorAll("button"),function(b){b.classList.toggle("on",b.dataset[key]===val)})}
+function setMode(m){pb.mode=m;setSeg("modeSeg","m",m);if(S3&&T3.ok){buildMode();$("v3leg").innerHTML=legendText();if(pb.view=="close")resetCam();draw3d();render3d()}}
+function setView(v){pb.view=v;setSeg("viewSeg","v",v);if(S3&&T3.ok){$("v3leg").innerHTML=legendText();resetCam();draw3d();render3d()}}
+seg("modeSeg","m",setMode);seg("viewSeg","v",function(v){setView(v)});
+document.addEventListener("keydown",function(e){if(e.target&&(e.target.tagName=="INPUT"&&e.target.type!="range"&&e.target.type!="checkbox"||e.target.tagName=="SELECT"))return;
+ if(e.key==" "){e.preventDefault();$("bPlay").click()}else if(e.key=="ArrowRight"){$("bFwd").click()}else if(e.key=="ArrowLeft"){$("bBack").click()}});
+function hook3d(Pz,S,zk){S3={Pz:Pz,S:S,zk:zk};if(T3.ok){rebuild3d()}else{updateLive();updateCursors()}}
+function unhook3d(){S3=null;curT=null;if(T3.ok){clearG(T3.trk);clearG(T3.dyn);clearG(T3.mode);clearG(T3.eStat);clearG(T3.eDyn);render3d()}}
+init3d();
+
+ids.forEach(function(i){$(i).addEventListener("input",update)});
+update();
+(function(){var h=location.hash.replace("#","").split("&"),q={};h.forEach(function(x){var kv=x.split("=");q[kv[0]]=kv[1]});var ch=false;ids.forEach(function(k){if(q[k]!==undefined){$(k).value=q[k];ch=true}});if(ch)update();if(q.expl){$("expl").checked=true}
+ if(q.focus)document.querySelector(".v3bar").scrollIntoView();if(q.mode)setMode(q.mode);if(q.view)setView(q.view);
+ if(q.t&&S3){setIndex(Math.round(parseFloat(q.t)*(S3.Pz.A.t.length-1)))}
+ if(q.az&&T3.ok){var az=parseFloat(q.az),el=parseFloat(q.cel||25),r=parseFloat(q.r||230),tg=T3.ctl.target;T3.cam.position.set(tg.x+r*Math.cos(el*D2R)*Math.sin(az*D2R),tg.y+r*Math.sin(el*D2R),tg.z+r*Math.cos(el*D2R)*Math.cos(az*D2R));T3.ctl.update();render3d()}
+})();
+</script></body></html>
