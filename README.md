@@ -4,12 +4,32 @@ Interactive browser calculators and simulators for satellite communications, ant
 
 **Live site:** https://jtrepp.github.io/rf-calculators/
 
-- [Satellite downlink budget](https://jtrepp.github.io/rf-calculators/link-budget.html)
-- [Antenna patterns, gain, and beamwidth](https://jtrepp.github.io/rf-calculators/antenna-pattern.html)
+## Tools
+
+- [Satellite downlink budget](https://jtrepp.github.io/rf-calculators/link-budget.html) — geometry, free-space loss, gaseous and rain attenuation, MODCOD thresholds, optional bent-pipe C/N0, and a 3D Earth view.
+- [Antenna patterns](https://jtrepp.github.io/rf-calculators/antenna-pattern.html) — circular-aperture and phased-array patterns, including a planar array, polar and 3D views, gain versus frequency, and pointing loss.
 - [Pointing error budget](https://jtrepp.github.io/rf-calculators/pointing-error-budget.html)
 - [3D antenna pointing simulator](https://jtrepp.github.io/rf-calculators/pointing-sim.html)
-- Other tools: Doppler shift, G/T and noise, pointing calibration, measurement uncertainty, satellite passes, and requirements verification.
+- Also: Doppler shift, G/T and noise, pointing calibration, measurement uncertainty, satellite pass planning, and a requirements matrix.
 
 Each page lists its equations, assumptions, and references. All calculations use public formulas and illustrative example values. The site is static: open `index.html` in a browser, or serve this folder with `python3 -m http.server`.
 
-The 3D simulator uses [three.js](https://threejs.org/), which is bundled under the MIT license (`vendor/LICENSE-three.txt`).
+## New in this revision
+
+- Shared math in `js/rf-math.js`, covered by `node tests/run-tests.mjs`.
+- Link budget geometry from station coordinates, approximate gaseous attenuation, ITU-R P.618 rain fade, public DVB-S2 thresholds, and margin and rain-availability charts.
+- 3D Earth view on the link budget, with a LEO time scrubber.
+- Landing globe, dark mode, a persisted “Explain like I’m a PM” toggle, shareable URL state, and copy buttons.
+- Equations on the updated calculator pages are typeset with vendored KaTeX.
+
+## Tests
+
+```bash
+node tests/run-tests.mjs
+```
+
+GitHub Actions runs the same command on push and pull request.
+
+## Libraries
+
+The 3D views use [three.js](https://threejs.org/), bundled under the MIT license (`vendor/LICENSE-three.txt`). Equations use [KaTeX](https://katex.org/), vendored under `vendor/katex/` with its license and fonts. No network access is required at runtime.

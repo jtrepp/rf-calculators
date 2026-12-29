@@ -1,242 +1,422 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Antenna Patterns</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Antenna Patterns</title>
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <style>
-:root{--bg:#fdfdfb;--ink:#1b1b1b;--mut:#5f5f5f;--rule:#cfcfc8;--rule2:#e6e6e0;--acc:#1f4e8c;--ok:#1d6b34;--bad:#a4261c;
---serif:Georgia,"Iowan Old Style","Times New Roman",serif;--sans:"Helvetica Neue",Helvetica,Arial,sans-serif;--mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--serif)}
-a{color:var(--acc)}
-.top{border-bottom:1px solid var(--ink)}
-.top div{max-width:1080px;margin:0 auto;padding:14px 24px;display:flex;justify-content:space-between;align-items:baseline;font-family:var(--sans)}
-.site{font-weight:700;letter-spacing:.01em;font-size:1rem}
-nav a{margin-left:28px;font-size:.9rem;color:var(--ink);text-decoration:none}
-nav a.cur{color:var(--acc);border-bottom:2px solid var(--acc);padding-bottom:3px}
-nav a:hover{color:var(--acc)}
-main{max-width:1080px;margin:0 auto;padding:36px 24px 20px}
-.crumb{font:.8rem var(--sans);color:var(--mut);margin-bottom:10px}
-h1{font:700 2.1rem/1.2 var(--serif);margin:0 0 10px}
-.abs{max-width:760px;color:#333;margin:0 0 28px}
-h2{font:700 1.2rem var(--sans);margin:44px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--ink)}
-h2 span{color:var(--acc);margin-right:10px}
-p.cap{font:.85rem/1.5 var(--sans);color:var(--mut);margin:8px 0 14px;max-width:820px}
-.bar{display:flex;gap:20px;align-items:center;font:.9rem var(--sans);margin:14px 0}
-select{font:.9rem var(--sans);padding:5px 8px;border:1px solid var(--rule);background:#fff;border-radius:2px}
-table.lb{width:100%;border-collapse:collapse;font:.88rem/1.35 var(--sans);border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
-.lb th{text-align:left;font-weight:700;padding:7px 10px;border-bottom:1px solid var(--ink);background:#f3f3ee;white-space:nowrap}
-.lb td{padding:5px 10px;border-bottom:1px solid var(--rule2);vertical-align:middle}
-.lb tr.grp td{background:#f3f3ee;font-weight:700;font-size:.78rem;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);padding:6px 10px;border-bottom:1px solid var(--rule)}
-.lb td.sym{font-family:var(--serif);font-style:italic;white-space:nowrap}
-.lb td.num,.lb th.num{text-align:right;font-family:var(--mono)}
-.lb td.unit{font-family:var(--mono);color:var(--mut);white-space:nowrap}
-.lb td.note{color:var(--mut);font-size:.8rem}
-.lb input{width:100%;max-width:120px;text-align:right;font:.88rem var(--mono);padding:3px 6px;border:1px solid var(--rule);border-radius:2px;background:#fff;color:var(--acc)}
-.lb input:focus{outline:2px solid var(--acc);outline-offset:0;border-color:var(--acc)}
-.lb tr.key td{font-weight:700;border-top:1px solid var(--ink)}
-.lb tr.key td.num{font-size:.95rem}
-.result{margin:18px 0 0;padding:12px 16px;border:1px solid var(--ink);border-left:6px solid var(--ok);font:1rem var(--sans);display:flex;gap:28px;align-items:baseline;flex-wrap:wrap}
-.result.fail{border-left-color:var(--bad)}
-.result .v{font:700 1.5rem var(--mono)}
-.result .s{font-weight:700;letter-spacing:.06em}
-.result .s.ok{color:var(--ok)}.result .s.no{color:var(--bad)}
-.legend{font:.8rem var(--sans);color:var(--mut)}
-figure{margin:12px 0 0}
-figure svg{width:100%;height:auto;display:block;border:1px solid var(--rule);background:#fff}
-figcaption{font:.85rem/1.5 var(--sans);color:var(--mut);margin-top:8px}
-figcaption b{color:var(--ink)}
-.read{font:.85rem var(--mono);min-height:1.4em;margin-top:6px;color:var(--ink)}
-.eq{display:grid;grid-template-columns:1fr 50px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--rule2);max-width:820px}
-.eq .f{font:1.05rem/1.7 var(--serif);padding-left:16px}
-.eq .n{text-align:right;font:.9rem var(--serif);color:var(--mut)}
-.eq i{font-style:italic}
-.eq .rt{border-top:1px solid var(--ink);padding:0 2px;margin-left:1px}
-.eq .d{font:.8rem var(--sans);color:var(--mut);grid-column:1/2;padding-left:16px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:40px}
-ol.ref{padding-left:22px;font-size:.92rem;margin:10px 0}
-ol.ref li{margin-bottom:6px}
-ul.as{padding-left:20px;font-size:.95rem;margin:10px 0}
-footer{border-top:1px solid var(--ink);margin-top:48px}
-footer div{max-width:1080px;margin:0 auto;padding:16px 24px 40px;font:.8rem var(--sans);color:var(--mut);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
-@media(max-width:820px){.two{grid-template-columns:1fr}.lb td.note,.lb th.note{display:none}main{padding:24px 14px}.top div{padding:12px 14px}nav a{margin-left:14px}h1{font-size:1.6rem}}
-
-.lb td.c,.lb th.c{text-align:right;font-family:var(--mono)}
-.lb th.c{font-family:var(--sans)}
-.lb.sm td,.lb.sm th{padding:5px 10px}
-.lb td.sym{min-width:80px}
-.lb select{font:.85rem var(--sans);padding:3px 4px;border:1px solid var(--rule);background:#fff}
-.lb input.w{max-width:150px}
-.sub{border-bottom:1px solid var(--rule)}
-.sub div{max-width:1080px;margin:0 auto;padding:7px 24px;font:.77rem var(--sans);display:flex;flex-wrap:wrap;gap:4px 13px}
-.sub a{color:var(--mut);text-decoration:none;padding-bottom:2px}.sub a:hover{color:var(--acc)}.sub a.cur{color:var(--ink);border-bottom:2px solid var(--acc);font-weight:700}
-.msg{display:none;margin:16px 0;padding:12px 16px;border:1px solid var(--ink);border-left:6px solid var(--bad);font:.95rem var(--sans)}
-.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;align-items:start}
-p.t{font-size:.98rem;margin:10px 0;max-width:820px}
-.hl{background:#f3f3ee;border-left:3px solid var(--acc);padding:8px 14px;margin:12px 0;font:.9rem/1.5 var(--sans);max-width:900px}
-.bar{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
-.b{font:.85rem var(--sans);padding:5px 12px;background:#fff;color:var(--ink);border:1px solid var(--ink);cursor:pointer}.b:hover{background:#f3f3ee}
-.seg{display:inline-flex;border:1px solid var(--ink)}.seg button{font:.85rem var(--sans);padding:5px 14px;background:#fff;color:var(--ink);border:0;border-right:1px solid var(--ink);cursor:pointer}.seg button:last-child{border-right:0}.seg button.on{background:var(--ink);color:#fff}
-.pass{color:var(--ok);font-weight:700}.fail{color:var(--bad);font-weight:700}
-.tools{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
-.tool{padding:14px 0;border-bottom:1px solid var(--rule2)}.tool a{font:700 1.02rem var(--sans);color:var(--acc);text-decoration:none}.tool a:hover{text-decoration:underline}.tool p{margin:3px 0 0;font:.9rem/1.45 var(--sans);color:var(--mut)}
-@media(max-width:820px){.pair,.tools{grid-template-columns:1fr}.sub div{padding:7px 14px}}
-</style></head><body>
-<header class="top"><div><span class="site">Engineering Notes</span><nav><a class="cur" href="index.html">Tools</a><a href="https://github.com/jtrepp/rf-calculators">Source</a></nav></div></header><div class="sub"><div><a href="link-budget.html">Link budget</a><a href="pointing-sim.html">Pointing sim</a><a href="pointing-error-budget.html">Error budget</a><a href="calibration-sim.html">Calibration</a><a href="test-measurement.html">EIRP &amp; G/T test</a><a href="antenna-pattern.html" class="cur">Patterns</a><a href="gt-noise.html">G/T &amp; noise</a><a href="pass-planner.html">Pass planner</a><a href="doppler.html">Doppler</a><a href="requirements-vv.html">Requirements</a></div></div>
-<main>
+.polar-wrap{display:grid;grid-template-columns: .86fr 1.14fr;gap:16px;align-items:stretch}
+.polar-wrap figure{margin:0;background:var(--plot);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+#pattern3d{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:grab}
+.pattern-panel{background:radial-gradient(ellipse at 50% 62%,#173761,#071324 74%)}
+.pattern-panel .hud{inset:18px 18px auto;font:.85rem/1.45 var(--sans);color:#bad2ec}
+.pattern-panel .hud strong{font-size:1.03rem;color:#f8fbff}
+#polar,#polarZoom{border:0;border-radius:0;font:16px var(--sans)}
+#polar text,#polarZoom text,#pointVis text{fill:var(--mut)}
+#polarZoom{border-top:1px solid var(--rule)}
+.pat-legend{position:absolute;inset:auto 18px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;font:.78rem var(--sans);color:#e1efff}
+.pat-scale{flex:1;max-width:230px}
+.pat-scale::before{content:"";display:block;background:linear-gradient(90deg,#163871,#317ff2,#21ded0,#ffd354,#ff6340);height:7px;border-radius:4px;margin-bottom:6px}
+.pat-scale-labels{display:flex;justify-content:space-between}
+.contour::before{content:"";display:inline-block;width:16px;border-top:2px solid white;vertical-align:middle;margin-right:6px}
+.polar-legend{display:flex;flex-wrap:wrap;gap:14px;font:.84rem var(--sans);color:var(--ink);justify-content:center;padding:14px 0 0}
+.polar-legend span{display:inline-flex;align-items:center;gap:6px}
+.polar-legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--acc)}
+.polar-legend i.arr{border-top:2px dashed var(--acc2)}
+#pat3dBar{justify-content:space-between}
+#pat3dBar button:hover:not(.on){background:var(--bg2)!important}
+#pat3dBar button:focus-visible{outline-offset:-4px}
+#delta{accent-color:var(--acc);width:min(330px,48vw)}
+#pointVis{font:15px var(--sans)}
+@media(max-width:860px){
+ .polar-wrap{grid-template-columns:minmax(0,1fr)}
+ .pattern-panel{grid-row:1;height:clamp(388px,83vw,500px)}
+ .polar-wrap figure{display:grid;grid-template-columns:1fr 1fr}
+ .polar-legend{grid-column:1/-1}
+ #polarZoom{border:0}
+}
+@media(max-width:660px){
+ .polar-wrap figure{display:block}
+ #polarZoom{border-top:1px solid var(--rule)}
+ .pat-legend{font-size:.73rem;inset:auto 12px 14px}
+}
+</style>
+</head>
+<body data-calc>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div><a class="site" href="index.html">Engineering Notes</a><nav><a class="cur" href="index.html">Tools</a><a href="https://github.com/jtrepp/rf-calculators">Source</a></nav></div></header>
+<div class="sub"><div>
+<a href="link-budget.html">Link budget</a><a href="pointing-sim.html">Pointing sim</a><a href="pointing-error-budget.html">Error budget</a><a href="calibration-sim.html">Calibration</a><a href="test-measurement.html">EIRP &amp; G/T test</a><a href="antenna-pattern.html" class="cur">Patterns</a><a href="gt-noise.html">G/T &amp; noise</a><a href="pass-planner.html">Pass planner</a><a href="doppler.html">Doppler</a><a href="requirements-vv.html">Requirements</a>
+</div></div>
+<main id="main">
 <div class="crumb">Tools / Antenna systems / Antenna patterns</div>
 <h1>Antenna Patterns</h1>
-<p class="abs">Radiation patterns of a circular-aperture reflector with uniform and tapered illumination, and of a steered linear phased array with element spacing and grating-lobe onset. Gain, beamwidth and sidelobe levels are computed from first principles.</p>
-<h2><span>1</span>Inputs</h2><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th>Notes</th></tr></thead><tbody id="tb"></tbody></table><h2><span>2</span>Circular-aperture reflector</h2><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r1"></tbody></table><div data-fig="pd" data-h="440" data-cap="<b>Figure 1.</b> Far-field pattern of the circular aperture for the chosen taper (blue) against uniform illumination (grey dashed). Tapering lowers sidelobes at the cost of a wider main beam and lower gain."></div><div data-fig="pz" data-h="360" data-cap="<b>Figure 2.</b> Main-beam detail. Circles on Figure 1 mark the &minus;3&nbsp;dB points."></div><div data-fig="pg" data-h="360" data-cap="<b>Figure 3.</b> Gain versus diameter at the chosen frequency, taper and other-efficiency setting."></div><h2><span>3</span>Phased array and grating-lobe onset</h2><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r2"></tbody></table><div data-fig="pa" data-h="440" data-cap="<b>Figure 4.</b> Pattern of a uniform linear array steered to the scan angle, with and without the element factor. A dashed vertical line marks the scan angle; a grating lobe line appears only if one enters visible space."></div><div data-fig="pgl" data-h="360" data-cap="<b>Figure 5.</b> Largest element spacing that avoids a grating lobe, as a function of scan angle. Points above the curve produce a grating lobe."></div><h2><span>4</span>Equations</h2><div id="eqs"></div><h2><span>5</span>Assumptions and references</h2><ul class="as"><li>Reflector pattern uses the radiation integral of a circular aperture with circularly symmetric illumination (1&minus;r&sup2;)<sup>p</sup>; no blockage, surface error or feed-pattern details beyond the efficiency factor.</li><li>Only the principal-plane (E/H-averaged) far-field pattern is shown; polarization effects are ignored.</li><li>The array is a one-dimensional uniform-amplitude line of isotropic elements multiplied by a cos<sup>q</sup> element factor; no mutual coupling or amplitude taper.</li><li>Pattern limits are floored at &minus;60&nbsp;dB for display. Bessel functions are evaluated by numerical integration of the integral definition.</li><li>All numbers are textbook examples.</li></ul><ol class="ref"><li>C. A. Balanis, <i>Antenna Theory: Analysis and Design</i>, 4th ed., Wiley, 2016, ch. 12 (aperture antennas).</li><li>W. L. Stutzman and G. A. Thiele, <i>Antenna Theory and Design</i>, 3rd ed., Wiley, 2012.</li><li>R. J. Mailloux, <i>Phased Array Antenna Handbook</i>, 3rd ed., Artech House, 2018.</li><li>R. C. Hansen, <i>Phased Array Antennas</i>, 2nd ed., Wiley, 2009.</li><li>M. Abramowitz and I. A. Stegun, <i>Handbook of Mathematical Functions</i>, NBS, 1964, ch. 9 (Bessel functions).</li></ol>
+<p class="abs">Radiation patterns of a circular-aperture reflector with uniform and tapered illumination, a steered linear array, and a steered planar array. Gain, beamwidth, sidelobes, scan loss, and pointing loss update with the inputs.</p>
+<div class="pm"><b>Plain language.</b> An antenna does not shout equally in every direction. This page draws the main beam, how wide it is, and how much signal is lost if the antenna is pointed a little off the satellite.</div>
+
+<h2><span>1</span>Inputs</h2>
+<div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th>Notes</th></tr></thead><tbody id="tb"></tbody></table></div>
+
+<h2><span>2</span>Circular-aperture reflector</h2>
+<div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r1"></tbody></table></div>
+<div data-fig="pd" data-h="440" data-cap="<b>Figure 1.</b> Far-field pattern of the circular aperture for the chosen taper (blue) against uniform illumination (grey dashed). Tapering lowers sidelobes at the cost of a wider main beam and lower gain."></div>
+<div data-fig="pz" data-h="360" data-cap="<b>Figure 2.</b> Main-beam detail. Circles on Figure 1 mark the −3 dB points."></div>
+<div data-fig="pg" data-h="360" data-cap="<b>Figure 3.</b> Gain versus diameter at the chosen frequency, taper and other-efficiency setting."></div>
+<div data-fig="pf" data-h="360" data-cap="<b>Figure 4.</b> Gain versus frequency at the chosen diameter. Gain rises as 20 log frequency for a fixed aperture."></div>
+
+<h2><span>3</span>Polar and 3D pattern</h2>
+<p class="cap">The polar cuts compare both antennas. In 3D, distance from the center is angle from broadside. Height and color show pattern level down to −40 dB. The reflector view expands the angles around boresight.</p>
+<div class="controls-row" id="pat3dBar">
+<div class="seg" role="group" aria-label="3D pattern source">
+<button type="button" class="on" id="patReflector" aria-pressed="true">Reflector</button>
+<button type="button" id="patPlanar" aria-pressed="false">Planar array</button>
+</div>
+<span class="legend" id="pat3dNote">Drag to rotate the surface. Scroll or pinch to zoom.</span>
+</div>
+<div class="polar-wrap">
+<figure>
+<div class="polar-legend"><span><i></i>Reflector</span><span><i class="arr"></i>Planar array</span></div>
+<svg id="polar" viewBox="0 0 520 284" role="img" aria-label="Forward polar radiation pattern" tabindex="0"></svg>
+<svg id="polarZoom" viewBox="0 0 520 324" role="img" aria-label="Zoomed polar pattern of the main lobe and first sidelobes" tabindex="0"></svg>
+</figure>
+<div class="view3d pattern-panel"><canvas id="pattern3d" aria-label="3D antenna pattern"></canvas><div class="hud" id="patternHud">3D pattern</div><div class="pat-legend" id="patternLegend"></div></div>
+</div>
+<p class="cap"><b>Figure 5.</b> Forward polar cuts, from −40 dB at the center to 0 dB at the rim. The inset marks the reflector half-power points. The white contour on the surface traces −3 dB relative to the 0 dB reference.</p>
+
+<h2><span>4</span>Phased array and grating-lobe onset</h2>
+<div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r2"></tbody></table></div>
+<div data-fig="pa" data-h="440" data-cap="<b>Figure 6.</b> Pattern of a uniform linear array steered to the scan angle, with and without the element factor."></div>
+<div data-fig="pgl" data-h="360" data-cap="<b>Figure 7.</b> Largest element spacing that avoids a grating lobe, as a function of scan angle."></div>
+
+<h2><span>5</span>Planar array</h2>
+<p class="cap">A rectangular lattice steered in polar angle from broadside. Scan loss includes the projected-aperture cosine and the element factor. Scan-plane beamwidth is measured from the actual array response, including scan azimuth. Negative cut angles use φs + 180°.</p>
+<div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r3"></tbody></table></div>
+<div data-fig="pp" data-h="400" data-cap="<b>Figure 8.</b> Principal-plane cut of the planar array through the scan direction."></div>
+
+<h2><span>6</span>Pointing error</h2>
+<p class="cap">The Gaussian rule 12 (δ/θ)² is accurate near boresight and drifts from the true circular-aperture pattern beyond about half a beamwidth. Both losses are shown.</p>
+<div class="controls-row"><label for="delta">Pointing offset δ <input id="delta" type="range" min="0" max="3" step="0.01" value="0.4"></label><span id="deltaRead" class="legend"></span></div>
+<figure><svg id="pointVis" viewBox="0 0 960 280" role="img" aria-label="Beam offset from pointing error" tabindex="0"></svg>
+<figcaption><b>Figure 9.</b> View along the beam axis. The teal ring is the half-power contour. The red target moves with the pointing offset.</figcaption></figure>
+<div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r4"></tbody></table></div>
+
+<h2><span>7</span>Equations</h2>
+<div class="eq"><div class="f" data-tex="F_p(u)=(p+1)!\,J_{p+1}(u)/(u/2)^{p+1},\quad u=\pi(D/\lambda)\sin\theta" data-display></div><div class="n">(1)</div><div class="d">Circular aperture with illumination (1 − r²)^p. Source: Balanis, Antenna Theory.</div></div>
+<div class="eq"><div class="f" data-tex="G=\eta_o\eta_t(\pi D/\lambda)^2,\quad \eta_t=(2p+1)/(p+1)^2" data-display></div><div class="n">(2)</div><div class="d">Gain from aperture area and taper efficiency.</div></div>
+<div class="eq"><div class="f" data-tex="\theta_{3\mathrm{dB}}\approx 1.02\,\lambda/D" data-display></div><div class="n">(3)</div><div class="d">Uniform circular aperture half-power beamwidth, large-aperture rule.</div></div>
+<div class="eq"><div class="f" data-tex="AF=\frac{\sin(N\psi/2)}{N\sin(\psi/2)}" data-display></div><div class="n">(4)</div><div class="d">Uniform linear array factor. Planar arrays multiply the two principal-plane factors.</div></div>
+<div class="eq"><div class="f" data-tex="L=12(\delta/\theta_{3\mathrm{dB}})^2" data-display></div><div class="n">(5)</div><div class="d">Gaussian pointing-loss approximation, in dB, valid near boresight.</div></div>
+
+<h2><span>8</span>Assumptions and references</h2>
+<ul class="as">
+<li>Reflector pattern uses the radiation integral of a circular aperture; no blockage or surface-error pattern beyond the efficiency factor.</li>
+<li>The linear array is the original one-dimensional model. The planar array is a separable rectangular lattice of the same element factor.</li>
+<li>Scan loss uses projected aperture plus a cos^q element factor. Mutual coupling is ignored. At 90° the ideal scan-loss model diverges and is shown as infinite.</li>
+<li>Array half-power beamwidth is found from the first actual crossings of the sampled pattern. If a crossing does not exist before endfire, the page reports an incomplete beam.</li>
+<li>Pattern limits are floored at −60 dB for display.</li>
+</ul>
+<ol class="ref">
+<li>C. A. Balanis, <i>Antenna Theory: Analysis and Design</i>, 4th ed., Wiley, 2016.</li>
+<li>W. L. Stutzman and G. A. Thiele, <i>Antenna Theory and Design</i>, 3rd ed., Wiley, 2012.</li>
+<li>R. J. Mailloux, <i>Phased Array Antenna Handbook</i>, 3rd ed., Artech House, 2018.</li>
+</ol>
 </main>
-<footer><div><span>Engineering Notes &middot; generic public formulas, educational use</span><span>Page last revised October 2026</span></div></footer>
+<footer><div><span>Engineering Notes · generic public formulas, educational use</span><span>Page last revised December 2026</span></div></footer>
+<script src="js/rf-math.js"></script>
+<script src="vendor/three-bundle.min.js"></script>
+<script src="js/pattern-view.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
 <script>
 function $(i){return document.getElementById(i)}
 function f1(x){return x.toFixed(1)}function f2(x){return x.toFixed(2)}function f3(x){return x.toFixed(3)}
-function fx(x,n){if(!isFinite(x))return "n/a";var a=Math.abs(x);return (a!==0&&(a>=1e5||a<1e-3))?x.toExponential(n===undefined?2:n):x.toFixed(n===undefined?2:n)}
 var D2R=Math.PI/180,R2D=180/Math.PI;
-var NS="http://www.w3.org/2000/svg",cid=0,curT=null;
+var NS="http://www.w3.org/2000/svg",cid=0;
 function E(n,a,t){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;return e}
 function nice(lo,hi,n){var span=hi-lo,st=Math.pow(10,Math.floor(Math.log10(span/n))),e=span/n/st;st*=e<1.5?1:e<3?2:e<7?5:10;var t=[];for(var v=Math.ceil(lo/st-1e-9)*st;v<=hi+1e-9;v+=st)t.push(+v.toPrecision(12));return t}
 var MONO="Menlo,Consolas,monospace",SANS="Helvetica,Arial,sans-serif",ACC="#1f4e8c",INK="#1b1b1b",RED="#a4261c";
 function plot(id,c){
  var s=$(id);c.id=id;s._c=c;s.innerHTML="";
- var W=960,H=+s.dataset.h,L=74,R=24,T=36,B=54,lg=!!c.ylog,PW=W-L-R,PH=H-T-B;
+ var W=960,H=+s.dataset.h,L=74,R=24,T=36,B=54,PW=W-L-R,PH=H-T-B;
  function X(x){return L+(x-c.x[0])/(c.x[1]-c.x[0])*PW}
- function Y(y){if(lg)return T+(Math.log10(c.y[1])-Math.log10(Math.max(y,1e-12)))/(Math.log10(c.y[1])-Math.log10(c.y[0]))*PH;return T+(c.y[1]-y)/(c.y[1]-c.y[0])*PH}
- function cl(v){return Math.max(-5000,Math.min(5000,v))}
+ function Y(y){return T+(c.y[1]-y)/(c.y[1]-c.y[0])*PH}
  s._g={X:X,L:L,PW:PW};
- var cp="clip"+(cid++);var df=E("defs",{});var cr=E("clipPath",{id:cp});cr.appendChild(E("rect",{x:L,y:T,width:PW,height:PH}));df.appendChild(cr);s.appendChild(df);
- (c.spans||[]).forEach(function(sp){var x1=Math.max(c.x[0],sp.x1),x2=Math.min(c.x[1],sp.x2);if(x2>x1)s.appendChild(E("rect",{x:X(x1),y:T,width:X(x2)-X(x1),height:PH,fill:"#e7e7e0"}))});
- var yt;
- if(lg){yt=[];for(var p=Math.ceil(Math.log10(c.y[0]));p<=Math.floor(Math.log10(c.y[1]));p++){yt.push(Math.pow(10,p));if(p<Math.floor(Math.log10(c.y[1])))for(var m=2;m<10;m++)s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(m*Math.pow(10,p)),y2:Y(m*Math.pow(10,p)),stroke:"#f0f0ea"}))}}
- else yt=nice(c.y[0],c.y[1],6);
- yt.forEach(function(v){s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:v==0&&!lg?INK:"#e3e3dc","stroke-width":v==0&&!lg?1.2:1}));
-  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},lg?(v>=1?v:v)+"":+v.toPrecision(6)))});
- var xt=nice(c.x[0],c.x[1],c.xn||8);
- xt.forEach(function(v){s.appendChild(E("line",{x1:X(v),x2:X(v),y1:T,y2:H-B,stroke:"#ececE6"}));s.appendChild(E("line",{x1:X(v),x2:X(v),y1:H-B,y2:H-B+5,stroke:INK}));
+ var yt=nice(c.y[0],c.y[1],6);
+ yt.forEach(function(v){s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"#e3e3dc"}));
+  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},+v.toPrecision(6)))});
+ nice(c.x[0],c.x[1],c.xn||8).forEach(function(v){s.appendChild(E("line",{x1:X(v),x2:X(v),y1:T,y2:H-B,stroke:"#ececE6"}));
   s.appendChild(E("text",{x:X(v),y:H-B+20,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},+v.toPrecision(6)))});
  s.appendChild(E("rect",{x:L,y:T,width:PW,height:PH,fill:"none",stroke:INK}));
  s.appendChild(E("text",{x:L+PW/2,y:H-10,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK},c.xl));
  var yy=T+PH/2;s.appendChild(E("text",{x:16,y:yy,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK,transform:"rotate(-90 16 "+yy+")"},c.yl));
- var g=E("g",{"clip-path":"url(#"+cp+")"});s.appendChild(g);
- (c.hl||[]).forEach(function(l){g.appendChild(E("line",{x1:L,x2:W-R,y1:Y(l.y),y2:Y(l.y),stroke:RED,"stroke-dasharray":"6 4","stroke-width":1.3}))});
- (c.vl||[]).forEach(function(l){g.appendChild(E("line",{x1:X(l.x),x2:X(l.x),y1:T,y2:H-B,stroke:RED,"stroke-dasharray":"6 4","stroke-width":1.3}))});
- c.series.forEach(function(se){var d="",pen=false;for(var i=0;i<se.x.length;i++){var y=se.y[i];if(y===null||!isFinite(y)){pen=false;continue}d+=(pen?"L":"M")+X(se.x[i]).toFixed(1)+" "+cl(Y(y)).toFixed(1);pen=true}
-  g.appendChild(E("path",{d:d,fill:"none",stroke:se.color,"stroke-width":se.w||2,"stroke-dasharray":se.dash||"none","stroke-linejoin":"round"}))});
- (c.hl||[]).forEach(function(l){s.appendChild(E("text",{x:L+8,y:Y(l.y)-5,"text-anchor":"start","font-size":11,"font-family":SANS,fill:RED},l.label))});
- (c.vl||[]).forEach(function(l){s.appendChild(E("text",{x:X(l.x)+5,y:T+14,"font-size":11,"font-family":SANS,fill:RED},l.label))});
- (c.marks||[]).forEach(function(m){s.appendChild(E("circle",{cx:X(m.x),cy:cl(Y(m.y)),r:5,fill:ACC,stroke:"#fff","stroke-width":1.5}));
-  if(m.label)s.appendChild(E("text",{x:X(m.x)+(m.dx||9),y:cl(Y(m.y))+(m.dy||-9),"font-size":12,"font-family":MONO,fill:ACC,"text-anchor":m.anchor||"start"},m.label))});
+ c.series.forEach(function(se){var d="",pen=false;for(var i=0;i<se.x.length;i++){var y=se.y[i];if(y===null||!isFinite(y)){pen=false;continue}d+=(pen?"L":"M")+X(se.x[i]).toFixed(1)+" "+Y(y).toFixed(1);pen=true}
+  s.appendChild(E("path",{d:d,fill:"none",stroke:se.color,"stroke-width":se.w||2,"stroke-dasharray":se.dash||"none"}))});
+ (c.hl||[]).forEach(function(l){s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(l.y),y2:Y(l.y),stroke:RED,"stroke-dasharray":"6 4"}))});
+ (c.vl||[]).forEach(function(l){s.appendChild(E("line",{x1:X(l.x),x2:X(l.x),y1:T,y2:H-B,stroke:RED,"stroke-dasharray":"6 4"}))});
+ (c.marks||[]).forEach(function(m){s.appendChild(E("circle",{cx:X(m.x),cy:Y(m.y),r:5,fill:ACC,stroke:"#fff","stroke-width":1.5}))});
  c.series.forEach(function(se,i){if(!se.name)return;var lx=L+i*190,ly=20;
   s.appendChild(E("line",{x1:lx,x2:lx+26,y1:ly-3,y2:ly-3,stroke:se.color,"stroke-width":2,"stroke-dasharray":se.dash||"none"}));
   s.appendChild(E("text",{x:lx+32,y:ly,"font-size":12,"font-family":SANS,fill:INK},se.name))});
- if(c.time&&curT!==null){var cx0=X(Math.max(c.x[0],Math.min(c.x[1],curT)));var cg=E("g",{});cg.appendChild(E("line",{x1:cx0,x2:cx0,y1:T-6,y2:H-B,stroke:INK,"stroke-width":1.6}));cg.appendChild(E("rect",{x:cx0-4,y:T-10,width:8,height:8,fill:INK}));s.appendChild(cg);s._cur=cg}
  if(s._hx!==undefined){var hx=s._hx;s.appendChild(E("line",{x1:X(hx),x2:X(hx),y1:T,y2:H-B,stroke:INK,"stroke-dasharray":"3 3"}));
-  var out=c.xs+" = "+f1(hx);c.series.forEach(function(se){if(!se.name)return;var bi=0,bd=1e99;for(var i=0;i<se.x.length;i++){var dd=Math.abs(se.x[i]-hx);if(dd<bd){bd=dd;bi=i}}var v=se.y[bi];out+="    "+se.name+" = "+(v===null||v===undefined?"n/a":Math.abs(v)>=1000?v.toExponential(2):f2(v))});
+  var out=c.xs+" = "+f1(hx);c.series.forEach(function(se){if(!se.name)return;var bi=0,bd=1e99;for(var i=0;i<se.x.length;i++){var dd=Math.abs(se.x[i]-hx);if(dd<bd){bd=dd;bi=i}}out+="    "+se.name+" = "+f2(se.y[bi])});
   $(id+"_r").textContent=out}
- else $(id+"_r").innerHTML="Move the pointer over the plot to read values.";
+ else if($(id+"_r")) $(id+"_r").textContent="Move the pointer over the plot to read values.";
  if(!s._h){s._h=1;s.addEventListener("mousemove",function(e){var g=s._g,rc=s.getBoundingClientRect(),px=(e.clientX-rc.left)*960/rc.width;if(px<g.L||px>g.L+g.PW)return;var cc=s._c;s._hx=cc.x[0]+(px-g.L)/g.PW*(cc.x[1]-cc.x[0]);plot(id,cc)});
   s.addEventListener("mouseleave",function(){s._hx=undefined;plot(id,s._c)})}
 }
-function clear(id){var s=$(id);s.innerHTML="";}
-function span(a,t,f){var sp=[],st=null;for(var i=0;i<a.length;i++){var on=f(a[i]);if(on&&st===null)st=t[i];if(!on&&st!==null){sp.push({x1:st,x2:t[i]});st=null}}if(st!==null)sp.push({x1:st,x2:t[t.length-1]});return sp}
-function mx(a){var m=0;a.forEach(function(v){if(v!==null)m=Math.max(m,Math.abs(v))});return m}
-function niceMax(v){var t=nice(0,v*1.02,5);return t[t.length-1]>=v?t[t.length-1]:t[t.length-1]*1.2}
-
-
-function bars(id,c){ // c:{items:[{label,val,color}],xl,max,vl:[{x,label}],fmt}
- var s=$(id);s.innerHTML="";var W=960,H=+s.dataset.h,L=210,R=50,T=14,B=48,n=c.items.length,PW=W-L-R,PH=H-T-B,bh=PH/n;
- var mx=c.max||Math.max.apply(null,c.items.map(function(i){return i.val}))*1.1||1;
- function X(v){return L+v/mx*PW}
- nice(0,mx,6).forEach(function(v){s.appendChild(E("line",{x1:X(v),x2:X(v),y1:T,y2:H-B,stroke:"#e3e3dc"}));s.appendChild(E("text",{x:X(v),y:H-B+18,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},+v.toPrecision(6)))});
- c.items.forEach(function(it,k){var y=T+k*bh;s.appendChild(E("rect",{x:L,y:y+bh*.18,width:Math.max(0,X(it.val)-L),height:bh*.64,fill:it.color||ACC}));
-  s.appendChild(E("text",{x:L-8,y:y+bh/2+4,"text-anchor":"end","font-size":12,"font-family":SANS,fill:INK},it.label));
-  s.appendChild(E("text",{x:X(it.val)+6,y:y+bh/2+4,"font-size":11,"font-family":MONO,fill:"#333"},(c.fmt||f3)(it.val)))});
- s.appendChild(E("rect",{x:L,y:T,width:PW,height:PH,fill:"none",stroke:INK}));
- (c.vl||[]).forEach(function(l){s.appendChild(E("line",{x1:X(l.x),x2:X(l.x),y1:T,y2:H-B,stroke:RED,"stroke-dasharray":"6 4","stroke-width":1.4}));s.appendChild(E("text",{x:X(l.x)+5,y:T+13,"font-size":11,"font-family":SANS,fill:RED},l.label))});
- s.appendChild(E("text",{x:L+PW/2,y:H-8,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK},c.xl))}
 function rowsTable(tb,rows){$(tb).innerHTML=rows.map(function(r){return "<tr"+(r.cls?" class='"+r.cls+"'":"")+">"+r.c.map(function(x,i){return "<td"+(r.k&&r.k[i]?" class='"+r.k[i]+"'":"")+">"+x+"</td>"}).join("")+"</tr>"}).join("")}
-function eqList(id,arr){$(id).innerHTML=arr.map(function(e,i){return "<div class='eq'><div class='f'>"+e[0]+"</div><div class='n'>("+(i+1)+")</div><div class='d'>"+e[1]+"</div></div>"}).join("")}
-function figs(){document.querySelectorAll("[data-fig]").forEach(function(d){var id=d.dataset.fig;d.innerHTML="<figure><svg id='"+id+"' data-h='"+d.dataset.h+"' viewBox='0 0 960 "+d.dataset.h+"'></svg><div class='read' id='"+id+"_r'>&nbsp;</div><figcaption>"+(d.dataset.cap||"")+"</figcaption></figure>"})}
-/* input table builder: rows [type,label,symbol,id,unit,default,note] */
-function inputRows(tb,rows,ids,cols5){var h="";rows.forEach(function(r){if(r[0]=="g"){h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>"}else{ids.push(r[3]);
- h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"' aria-label='"+r[1].replace(/<[^>]+>/g,"")+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+(r[6]||"")+"</td></tr>"}});$(tb).innerHTML=h}
+function figs(){document.querySelectorAll("[data-fig]").forEach(function(d){var id=d.dataset.fig;d.innerHTML="<figure><svg id='"+id+"' data-h='"+d.dataset.h+"' viewBox='0 0 960 "+d.dataset.h+"' tabindex='0' role='img'></svg><div class='read' id='"+id+"_r'>&nbsp;</div><figcaption>"+(d.dataset.cap||"")+"</figcaption></figure>"})}
 function readIds(ids){var S={};ids.forEach(function(i){S[i]=parseFloat($(i).value)});return S}
 function okNums(S,ids){return !ids.some(function(i){return !isFinite(S[i])})}
-function hashSet(ids){var q={};location.hash.replace("#","").split("&").forEach(function(x){var kv=x.split("=");q[kv[0]]=kv[1]});ids.forEach(function(k){if(q[k]!==undefined&&$(k))$(k).value=q[k]});return q}
-function pf(ok,t1,t2){return "<span class='"+(ok?"pass":"fail")+"'>"+(ok?(t1||"PASS"):(t2||"FAIL"))+"</span>"}
+function hashSet(ids){var q={};location.hash.replace("#","").split("&").forEach(function(x){var kv=x.split("=");q[kv[0]]=kv[1]});ids.forEach(function(k){if(q[k]!==undefined&&$(k))$(k).value=decodeURIComponent(q[k])});return q}
 function bind(ids,fn){ids.forEach(function(i){$(i).addEventListener("input",fn)})}
 
-/*CORE-START*/
+var RF=window.RF;
 var PI=Math.PI;
-function besselJ(n,x){var N=400,s=0;for(var i=0;i<N;i++){var t=(i+.5)*PI/N;s+=Math.cos(n*t-x*Math.sin(t))}return s/N}
-function fact(n){var f=1;for(var i=2;i<=n;i++)f*=i;return f}
-/* aperture illumination (1-r^2)^p : normalised field pattern Lambda_{p+1}(u), u = pi (D/lambda) sin(theta) */
-function lam(p,u){if(Math.abs(u)<1e-6)return 1;var n=p+1;return fact(n)*besselJ(n,u)/Math.pow(u/2,n)}
+function besselJ(n,x){return RF.besselJ(n,x)}
+function lam(p,u){return RF.lambdaP(p,u)}
 function dbf(v){return 20*Math.log10(Math.max(Math.abs(v),1e-9))}
-function dish(p,dl,th){return dbf(lam(p,PI*dl*Math.sin(th*PI/180)))}   /* dB, th deg */
-function taperEff(p){return (2*p+1)/Math.pow(p+1,2)}
-function dishGainDb(D,f,eta,p){var l=299792458/(f*1e9);return 10*Math.log10(eta*taperEff(p)*Math.pow(PI*D/l,2))}
+function dish(p,dl,th){return dbf(lam(p,PI*dl*Math.sin(th*PI/180)))}
+function taperEff(p){return RF.taperEfficiency(p)}
+function dishGainDb(D,f,eta,p){return RF.dishGainDbi(D,f,eta,p)}
 function bisect(fn,a,b){var fa=fn(a);for(var i=0;i<60;i++){var m=.5*(a+b),fm=fn(m);if((fm>0)==(fa>0)){a=m;fa=fm}else b=m}return .5*(a+b)}
-/* metrics in terms of u: returns hpbwU (full width in u), null1U, sll dB */
-function dishMetrics(p){
- var h=bisect(function(u){return dbf(lam(p,u))+3.0103},0.01,6);          /* half-power u (half width) */
- var u=0.05,prev=lam(p,u),n1=null,n2=null,pk=0;
- for(u=0.05;u<40;u+=0.01){var v=lam(p,u);if(prev*v<0){if(n1===null){n1=u}else{n2=u;break}}if(n1!==null&&Math.abs(v)>pk)pk=Math.abs(v);prev=v}
- return {hU:h,n1:bisect(function(x){return lam(p,x)},n1-0.02,n1+0.02),sll:dbf(pk)}}
-/* uniform linear array, element pattern cos^q */
-function af(N,dl,th,th0){var psi=2*PI*dl*(Math.sin(th*PI/180)-Math.sin(th0*PI/180));var s=Math.sin(psi/2);if(Math.abs(s)<1e-9)return 1;return Math.sin(N*psi/2)/(N*s)}
+function dishMetrics(p){return RF.apertureMetrics(p)}
+function af(N,dl,th,th0){return RF.ulaFactor(N,dl,th,th0)}
 function arr(N,dl,th,th0,q){var e=Math.cos(th*PI/180);if(e<=0)return -90;return Math.max(-90,dbf(af(N,dl,th,th0))+q*20*Math.log10(e))}
-function gratingD(th0){return 1/(1+Math.abs(Math.sin(th0*PI/180)))}   /* max d/lambda with no grating lobe in visible space */
-/*CORE-END*/
-var ids=["D","f","eta","p","N","dl","th0","q","amax"];
-function build(){var rows=[["g","Reflector (circular aperture)"],["a","Diameter","D","D","m",1.2,"Aperture diameter"],["a","Frequency","f","f","GHz",12,""],["a","Illumination taper order","p","p","&ndash;",1,"0 = uniform (Airy); 1 = parabolic; 2 = parabolic squared; integer 0&ndash;3"],["a","Other efficiency (spillover, blockage, surface, feed)","&eta;<sub>o</sub>","eta","&ndash;",0.80,"Product of non-taper losses; example value"],["g","Phased array (uniform linear, N elements)"],["a","Number of elements","N","N","&ndash;",16,""],["a","Element spacing","d/&lambda;","dl","&ndash;",0.5,"Spacing in wavelengths"],["a","Scan angle","&theta;<sub>0</sub>","th0","deg",30,"Measured from broadside"],["a","Element pattern exponent","q","q","&ndash;",1.0,"cos<sup>q</sup>(&theta;) element factor; example"],["a","Plot half-range, array","&theta;<sub>max</sub>","amax","deg",90,""]];
- var h="";rows.forEach(function(r){if(r[0]=="g")h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>";else h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+r[6]+"</td></tr>"});$("tb").innerHTML=h}
-function run(){
- var S=readIds(ids);if(!okNums(S,ids)||S.D<=0||S.f<=0||S.N<2||S.dl<=0)return;var p=Math.max(0,Math.min(3,Math.round(S.p)));
- var l=299792458/(S.f*1e9),dl=S.D/l,m=dishMetrics(p),m0=dishMetrics(0);
- var hp=2*Math.asin(m.hU/(PI*dl))*R2D,nl=Math.asin(Math.min(1,m.n1/(PI*dl)))*R2D,G=dishGainDb(S.D,S.f,S.eta,p);
- var hp0=2*Math.asin(m0.hU/(PI*dl))*R2D;
- rowsTable("r1",[
- {c:["Wavelength","&lambda;",f3(l*100),"cm"],k:["","sym","num","unit"]},
- {c:["Aperture in wavelengths","D/&lambda;",f1(dl),"&ndash;"],k:["","sym","num","unit"]},
- {c:["Taper efficiency (2p+1)/(p+1)&sup2;","&eta;<sub>t</sub>",f3(taperEff(p)),"&ndash;"],k:["","sym","num","unit"]},
- {c:["Gain","G",f2(G),"dBi"],k:["","sym","num","unit"],cls:"key"},
- {c:["Half-power beamwidth","&theta;<sub>3dB</sub>",f3(hp),"deg"],k:["","sym","num","unit"],cls:"key"},
- {c:["Beamwidth in units of &lambda;/D","&theta;<sub>3dB</sub>D/&lambda;",f3(hp*PI/180*dl),"rad"],k:["","sym","num","unit"]},
- {c:["First null (half angle)","&theta;<sub>null</sub>",f3(nl),"deg"],k:["","sym","num","unit"]},
- {c:["First sidelobe level","SLL",f1(m.sll),"dB"],k:["","sym","num","unit"],cls:"key"},
- {c:["Uniform-illumination reference: &theta;<sub>3dB</sub>","",f3(hp0),"deg"],k:["","sym","num","unit"]},
- {c:["Uniform-illumination reference: SLL","",f1(m0.sll),"dB"],k:["","sym","num","unit"]}]);
- var tm=Math.max(2.5*nl,4*hp),N=720,xs=[],y1=[],y0=[];for(var i=0;i<=N;i++){var t=-tm+2*tm*i/N;xs.push(t);y1.push(Math.max(-60,dish(p,dl,t)));y0.push(Math.max(-60,dish(0,dl,t)))}
- plot("pd",{x:[-tm,tm],y:[-60,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:xs,y:y1,color:ACC,name:"taper p = "+p,w:2},{x:xs,y:y0,color:"#8a8a82",name:"uniform (Airy)",dash:"6 4",w:1.5}],hl:[{y:-3,label:"\u22123 dB"}],marks:[{x:hp/2,y:-3.01},{x:-hp/2,y:-3.01}]});
- var tz=Math.max(2*hp,0.5),zx=[],zy=[],zy0=[];for(var i=0;i<=300;i++){var t=-tz+2*tz*i/300;zx.push(t);zy.push(Math.max(-40,dish(p,dl,t)));zy0.push(Math.max(-40,dish(0,dl,t)))}
- plot("pz",{x:[-tz,tz],y:[-40,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:zx,y:zy,color:ACC,name:"taper p = "+p,w:2},{x:zx,y:zy0,color:"#8a8a82",name:"uniform (Airy)",dash:"6 4",w:1.5}],hl:[{y:-3,label:"\u22123 dB"}]});
- /* gain vs diameter */
- var gx=[],gy=[];for(var d=0.3;d<=6.001;d+=0.05){gx.push(d);gy.push(dishGainDb(d,S.f,S.eta,p))}
- plot("pg",{x:[0,6],y:[niceMin(gy[0]),niceMax(gy[gy.length-1]*1.0)],xl:"Diameter (m)",yl:"Gain (dBi)",xs:"D (m)",series:[{x:gx,y:gy,color:ACC,name:"G(D) at "+S.f+" GHz, p = "+p,w:2}],marks:[{x:Math.min(S.D,6),y:G,label:f1(G)+" dBi",dy:16}]});
- /* array */
- var am=S.amax,ax=[],ay=[],ay2=[];for(var i=0;i<=900;i++){var t=-am+2*am*i/900;ax.push(t);ay.push(Math.max(-60,arr(S.N,S.dl,t,S.th0,S.q)));ay2.push(Math.max(-60,dbf(af(S.N,S.dl,t,S.th0))))}
- var gd=gratingD(S.th0),gl=S.dl>gd,hpb=Math.asin(Math.min(1,Math.sin(S.th0*D2R)+0.443/(S.N*S.dl)))*R2D;
- /* numeric -3 dB of array factor around the scan angle */
- var fA=function(t){return dbf(af(S.N,S.dl,t,S.th0))+3.0103},hi=bisect(fA,S.th0+1e-4,Math.min(89.9,S.th0+0.9*Math.min(60/(S.N*S.dl*Math.max(0.2,Math.cos(S.th0*D2R))),30))),lo=bisect(fA,S.th0-Math.min(60/(S.N*S.dl*Math.max(0.2,Math.cos(S.th0*D2R))),30)*0.9,S.th0-1e-4),bw=hi-lo;
- /* grating lobe angle */
- var sg=Math.sin(S.th0*D2R)-1/S.dl,sg2=Math.sin(S.th0*D2R)+1/S.dl,glA=Math.abs(sg)<=1?Math.asin(sg)*R2D:(Math.abs(sg2)<=1?Math.asin(sg2)*R2D:null);
- var scanloss=-20*S.q*Math.log10(Math.max(1e-6,Math.cos(S.th0*D2R)));
- rowsTable("r2",[
- {c:["Half-power beamwidth at scan angle (numeric)","&theta;<sub>3dB</sub>",f2(bw),"deg"],k:["","sym","num","unit"],cls:"key"},
- {c:["Broadside approximation 0.886 &lambda;/(N d)","&theta;<sub>3dB,0</sub>",f2(0.886/(S.N*S.dl)*R2D),"deg"],k:["","sym","num","unit"]},
- {c:["Broadening factor 1/cos &theta;<sub>0</sub>","",f3(1/Math.cos(S.th0*D2R)),"&ndash;"],k:["","sym","num","unit"]},
- {c:["Element-pattern scan loss (cos<sup>q</sup>)","",f2(scanloss),"dB"],k:["","sym","num","unit"]},
- {c:["Maximum spacing without grating lobe at this scan","(d/&lambda;)<sub>max</sub>",f3(gd),"&ndash;"],k:["","sym","num","unit"],cls:"key"},
- {c:["Grating lobe in visible space?","",gl?"<span class='fail'>YES</span>":"<span class='pass'>NO</span>",""],k:["","sym","num","unit"],cls:"key"},
- {c:["Grating lobe direction","",glA===null?"&ndash;":f1(glA),"deg"],k:["","sym","num","unit"]},
- {c:["Array aperture length N d","",f2(S.N*S.dl),"&lambda;"],k:["","sym","num","unit"]}]);
- plot("pa",{x:[-am,am],y:[-60,0],xl:"Angle from broadside (deg)",yl:"Pattern (dB)",xs:"angle (deg)",xn:12,series:[{x:ax,y:ay,color:ACC,name:"array \u00d7 element",w:2},{x:ax,y:ay2,color:"#8a8a82",name:"array factor only",dash:"6 4",w:1.4}],vl:[{x:S.th0,label:"scan "+S.th0+"\u00b0"}].concat(glA!==null&&gl?[{x:glA,label:"grating lobe"}]:[]),hl:[{y:-3,label:"\u22123 dB"}]});
- /* grating onset curve */
- var cx=[],cy=[];for(var t=0;t<=90;t+=1){cx.push(t);cy.push(gratingD(t))}
- plot("pgl",{x:[0,90],y:[0.4,1.0],xl:"Scan angle (deg)",yl:"Maximum d/\u03bb without grating lobe",xs:"scan (deg)",series:[{x:cx,y:cy,color:ACC,name:"1/(1+|sin \u03b8\u2080|)",w:2}],marks:[{x:Math.abs(S.th0),y:Math.min(1,S.dl),label:"your design",dy:-12}],spans:[]});
-}
+function gratingD(th0){return 1/(1+Math.abs(Math.sin(th0*PI/180)))}
+function niceMax(v){var t=nice(0,v*1.02,5);return t[t.length-1]>=v?t[t.length-1]:t[t.length-1]*1.2}
 function niceMin(v){return Math.floor(v/5)*5-5}
-build();figs();hashSet(ids);bind(ids,run);run();
-eqList("eqs",[["<i>F</i><sub>p</sub>(<i>u</i>) = (<i>p</i>+1)! J<sub><i>p</i>+1</sub>(<i>u</i>) / (<i>u</i>/2)<sup><i>p</i>+1</sup>, &nbsp; <i>u</i> = &pi;(<i>D</i>/&lambda;) sin &theta;","Normalised field pattern of a circular aperture with illumination (1 &minus; <i>r</i>&sup2;)<sup><i>p</i></sup>; <i>p</i> = 0 is the uniform (Airy) case 2J<sub>1</sub>(<i>u</i>)/<i>u</i>."],["<i>G</i> = &eta;<sub>o</sub> &eta;<sub>t</sub> (&pi;<i>D</i>/&lambda;)&sup2;, &nbsp; &eta;<sub>t</sub> = (2<i>p</i>+1)/(<i>p</i>+1)&sup2;","Gain from aperture area and taper efficiency; &eta;<sub>o</sub> collects all other losses."],["AF(&theta;) = sin(<i>N</i>&psi;/2) / (<i>N</i> sin(&psi;/2)), &nbsp; &psi; = 2&pi;(<i>d</i>/&lambda;)(sin &theta; &minus; sin &theta;<sub>0</sub>)","Uniform linear array factor steered to &theta;<sub>0</sub> by progressive phase."],["<i>d</i>/&lambda; &le; 1 / (1 + |sin &theta;<sub>0</sub>|)","Condition for no grating lobe in visible space."],["&theta;<sub>3dB</sub> &asymp; 0.886 &lambda; / (<i>N d</i> cos &theta;<sub>0</sub>)","Array beamwidth broadens as 1/cos &theta;<sub>0</sub> with scan."],["<i>E</i>(&theta;) = AF(&theta;) cos<sup><i>q</i></sup> &theta;","Total pattern with a simple element factor (a stand-in for the real element pattern)."]]);
 
-</script></body></html>
+var ids=["D","f","eta","p","N","dl","th0","q","amax","nx","ny","dx","dy","scan","phi0","qp"];
+function build(){
+ var rows=[["g","Reflector (circular aperture)"],["a","Diameter","D","D","m",1.2,"Aperture diameter"],["a","Frequency","f","f","GHz",12,""],["a","Illumination taper order","p","p","–",1,"0 = uniform; 1 = parabolic; integer 0–3"],["a","Other efficiency","ηo","eta","–",0.80,"Spillover, blockage, surface, feed"],
+ ["g","Phased array (uniform linear, N elements)"],["a","Number of elements","N","N","–",16,""],["a","Element spacing","d/λ","dl","–",0.5,""],["a","Scan angle","θ0","th0","deg",30,"From broadside"],["a","Element pattern exponent","q","q","–",1.0,""],["a","Plot half-range, array","θmax","amax","deg",90,""],
+ ["g","Planar array (rectangular lattice)"],["a","Elements along x","Nx","nx","–",12,""],["a","Elements along y","Ny","ny","–",12,""],["a","Spacing along x","dx/λ","dx","–",0.5,""],["a","Spacing along y","dy/λ","dy","–",0.5,""],["a","Scan from broadside","θs","scan","deg",25,""],["a","Scan azimuth","φs","phi0","deg",0,""],["a","Element exponent","q","qp","–",1.2,""]];
+ var h="";rows.forEach(function(r){if(r[0]=="g")h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>";else h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"' aria-label='"+r[1]+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+r[6]+"</td></tr>"});
+ $("tb").innerHTML=h;
+}
+function planarCutDb(S,a){
+ var afv=RF.planarScanFactor(S.nx,S.ny,S.dx,S.dy,a,S.scan,S.phi0);
+ var elem=Math.cos(a*D2R);
+ return Math.max(-40,dbf(afv)+(elem>0?S.qp*20*Math.log10(elem):-40));
+}
+function fmtAngle(x){return x==null||!isFinite(x)?"No crossing in forward hemisphere":f3(x);}
+function fmtDb(x){return !isFinite(x)?"∞":f2(x);}
+function drawPolar(p,dl,S,hp){
+ // Both cuts share a dB scale. Only the angular mapping changes in the inset.
+ var m=dishMetrics(p), nlRad=RF.apertureNullRad(p,S.D,S.f), nl=nlRad==null?Math.max(hp||8,8):nlRad*R2D;
+ var zoom=Math.min(18,Math.max(4*(hp||8),2.4*nl));
+ function cut(id,limit,inset){
+  var s=$(id); s.innerHTML='';
+  var cx=260,cy=inset?284:244,R=192;
+  function rad(db){return (Math.max(-40,Math.min(0,db))+40)/40*R}
+  function point(a,r){
+   var t=a/limit*PI/2;
+   return [cx+r*Math.sin(t),cy-r*Math.cos(t)];
+  }
+  function text(x,y,t){s.appendChild(E('text',{x:x,y:y,'text-anchor':'middle'},t))}
+  function arc(db,stroke,dash){
+   var r=rad(db);
+   s.appendChild(E('path',{d:'M'+(cx-r)+' '+cy+'a'+r+' '+r+' 0 0 1 '+2*r+' 0',fill:'none',stroke:stroke,'stroke-dasharray':dash||'none','stroke-width':1.5}));
+  }
+  if(inset)text(cx,30,'Boresight detail · '+(hp==null?'no half-power crossing':f3(hp)+'° half-power width'));
+  [-30,-20,-10,0].forEach(function(db){arc(db,db===0?'var(--mut)':'var(--rule)')});
+  if(inset)arc(-3,'var(--bad)','6 5');
+  for(var i=-3;i<=3;i++){
+   var a=limit*i/3,q=point(a,R),l=point(a,R+24);
+   s.appendChild(E('line',{x1:cx,y1:cy,x2:q[0],y2:q[1],stroke:'var(--rule)','stroke-width':1.4}));
+   text(l[0],l[1]+5,(a>0?'+':'')+Number(a.toPrecision(2))+'°');
+  }
+  [-30,-20,-10,0].forEach(function(db){text(cx+rad(db),cy+28,db===0?'0 dB':db)});
+  function curve(fn,color,dashed){
+   var path='',steps=inset?360:Math.min(3600,Math.max(300,Math.ceil(limit*10/hp)));
+   for(var j=-steps;j<=steps;j++){
+    var a=limit*j/steps,q=point(a,rad(fn(a)));
+    path+=(path?'L':'M')+q[0].toFixed(2)+' '+q[1].toFixed(2);
+   }
+   s.appendChild(E('path',{d:path,fill:color,'fill-opacity':0.09,stroke:color,'stroke-width':dashed?2.3:2.8,'stroke-dasharray':dashed?'7 4':'none','stroke-linejoin':'round'}));
+  }
+  curve(function(a){return planarCutDb(S,a)},'var(--acc2)',true);
+  curve(function(a){return dish(p,dl,a)},'var(--acc)',false);
+  if(inset && hp!=null && hp/2<=limit){
+   [-hp/2,hp/2].forEach(function(a){
+    var q=point(a,rad(dish(p,dl,a)));
+    s.appendChild(E('circle',{cx:q[0],cy:q[1],r:5.5,fill:'var(--bad)',stroke:'var(--plot)','stroke-width':2}));
+   });
+  }
+ }
+ cut('polar',90,false);
+ cut('polarZoom',zoom,true);
+}
+var pat3d=null,patKind="reflector",lastPat=null;
+function init3d(){
+ pat3d=window.RFPattern?RFPattern.mount($("pattern3d"),$("patternHud"),$("patternLegend")):null;
+}
+function draw3d(p,dl,S,hp){
+ if(!pat3d||!lastPat)return;
+ var planar=patKind==="planar";
+ var planarBw=planar?RF.planarScanHalfPower(S.nx,S.ny,S.dx,S.dy,S.scan,S.phi0,S.qp):null;
+ var hpbw=planar?(planarBw.complete?planarBw.width:null):hp;
+ pat3d.draw({
+  title:planar?"Planar array, steered":"Reflector",
+  planar:planar, hpbwDeg:hpbw,
+  scanDeg:planar?S.scan:0,
+  scanPhiDeg:planar?S.phi0:0,
+  sampleDb:planar?function(th,ph){
+   var afv=RF.planarArrayFactor(S.nx,S.ny,S.dx,S.dy,th,ph,S.scan,S.phi0);
+   var elem=Math.cos(th*D2R);
+   return dbf(afv)+(elem>0?S.qp*20*Math.log10(Math.max(elem,1e-6)):-40);
+  }:function(th){return dish(p,dl,th)}
+ });
+}
+function setPatKind(kind){
+ patKind=kind;
+ $("patReflector").classList.toggle("on",kind==="reflector");
+ $("patPlanar").classList.toggle("on",kind==="planar");
+ $("patReflector").setAttribute("aria-pressed",kind==="reflector"?"true":"false");
+ $("patPlanar").setAttribute("aria-pressed",kind==="planar"?"true":"false");
+ if(lastPat)draw3d(lastPat.p,lastPat.dl,lastPat.S,lastPat.hp);
+}
+function drawPointing(hp,p,D,f){
+ var delta=+$("delta").value;
+ var gLoss=hp==null?NaN:RF.pointingLossGaussDb(delta,hp);
+ var tLoss=RF.aperturePointingLossDb(p,D,f,delta);
+ $("deltaRead").textContent="δ = "+delta.toFixed(2)+"°    Gaussian "+(isFinite(gLoss)?gLoss.toFixed(2):"—")+" dB    aperture "+tLoss.toFixed(2)+" dB";
+ rowsTable("r4",[
+  {c:["Half-power beamwidth",fmtAngle(hp),"deg"],k:["","num","unit"]},
+  {c:["Gaussian loss 12 (δ/θ)²",isFinite(gLoss)?f2(gLoss):"—","dB"],k:["","num","unit"]},
+  {c:["True circular-aperture loss",f2(tLoss),"dB"],k:["","num","unit"],cls:"key"},
+  {c:["Difference, aperture − Gaussian",isFinite(gLoss)?f2(tLoss-gLoss):"—","dB"],k:["","num","unit"]}
+ ]);
+ var s=$('pointVis');s.innerHTML='';
+ var narrow=s.clientWidth<600, W=narrow?360:840, H=narrow?386:248;
+ s.setAttribute('viewBox','0 0 '+W+' '+H);
+ var cx=narrow?180:204,cy=124;
+ var scale=100/Math.max((hp||8)*.78,delta*1.08), r=(hp||0)*scale/2;
+ var target=cx+delta*scale;
+ function line(x1,y1,x2,y2,color,dash){
+  s.appendChild(E('line',{x1:x1,y1:y1,x2:x2,y2:y2,stroke:color,'stroke-width':1.6,'stroke-dasharray':dash||'none'}));
+ }
+ function ring(x,radius,stroke,fill){
+  s.appendChild(E('circle',{cx:x,cy:cy,r:radius,stroke:stroke,'stroke-width':2,fill:fill||'none'}));
+ }
+ function label(x,y,t,color,end){
+  s.appendChild(E('text',{x:x,y:y,style:'fill:'+color,'text-anchor':end?'end':'start'},t));
+ }
+ // Face-on view in angular coordinates; rescale to retain the target and beam.
+ var grad=E('radialGradient',{id:'beamFill'});
+ grad.appendChild(E('stop',{offset:0,'stop-color':'var(--acc2)','stop-opacity':.34}));
+ grad.appendChild(E('stop',{offset:1,'stop-color':'var(--acc2)','stop-opacity':.04}));
+ s.appendChild(grad);
+ ring(cx,100,'var(--rule)');
+ line(cx-125,cy,cx+125,cy,'var(--rule)','4 4');
+ line(cx,cy-108,cx,cy+108,'var(--rule)','4 4');
+ ring(cx,r,'var(--acc2)','url(#beamFill)');
+ line(cx,cy,target,cy,'var(--bad)');
+ ring(cx,4,'var(--acc)','var(--acc)');
+ ring(target,8,'var(--bad)');
+ line(target,cy-8,target,cy-29,'var(--bad)');
+ label(target,cy-36,'δ','var(--bad)');
+ var left=narrow?22:396,right=narrow?338:792,y=narrow?258:66;
+ if(!narrow)line(350,32,350,H-32,'var(--rule)');
+ [['Half-power radius',hp==null?'none':f3(hp/2)+'°','var(--acc2)'],['Pointing offset δ',delta.toFixed(2)+'°','var(--bad)'],['Gaussian loss',isFinite(gLoss)?f2(gLoss)+' dB':'—','var(--ink)'],['Aperture loss',f2(tLoss)+' dB','var(--ink)']].forEach(function(row,i){
+  var yy=y+i*(narrow?35:41);
+  label(left,yy,row[0],row[2]);label(right,yy,row[1],row[2],true);
+  if(i<3)line(left,yy+11,right,yy+11,'var(--rule)');
+ });
+}
+function validAntenna(S){
+ if(!okNums(S,ids)) return false;
+ if(!(S.D>0)||!(S.f>0)||!(S.eta>0)||S.eta>1) return false;
+ if(S.p!==Math.round(S.p)||S.p<0||S.p>3) return false;
+ if(S.N!==Math.round(S.N)||S.N<2) return false;
+ if(!(S.dl>0)||S.th0<-90||S.th0>90||S.q<0||!(S.amax>0)||S.amax>90) return false;
+ if(S.nx!==Math.round(S.nx)||S.ny!==Math.round(S.ny)||S.nx<2||S.ny<2) return false;
+ if(!(S.dx>0)||!(S.dy>0)||S.scan<0||S.scan>90||S.qp<0) return false;
+ if(!isFinite(S.phi0)) return false;
+ return true;
+}
+function run(){
+ var S=readIds(ids);
+ if(!validAntenna(S)){
+  document.body.classList.add("results-stale");
+  return;
+ }
+ document.body.classList.remove("results-stale");
+ var p=Math.round(S.p);
+ var l=299792458/(S.f*1e9),dl=S.D/l,m=dishMetrics(p),m0=dishMetrics(0);
+ var hpRad=RF.apertureHpbwRad(p,S.D,S.f), nlRad=RF.apertureNullRad(p,S.D,S.f);
+ var hp=hpRad==null?null:hpRad*R2D, nl=nlRad==null?null:nlRad*R2D, G=dishGainDb(S.D,S.f,S.eta,p);
+ var hp0Rad=RF.apertureHpbwRad(0,S.D,S.f), hp0=hp0Rad==null?null:hp0Rad*R2D;
+ if(!isFinite(G)||!isFinite(m.sll)){
+  document.body.classList.add("results-stale");
+  return;
+ }
+ rowsTable("r1",[
+  {c:["Wavelength","λ",f3(l*100),"cm"],k:["","sym","num","unit"]},
+  {c:["Aperture in wavelengths","D/λ",f1(dl),"–"],k:["","sym","num","unit"]},
+  {c:["Taper efficiency","ηt",f3(taperEff(p)),"–"],k:["","sym","num","unit"]},
+  {c:["Gain","G",f2(G),"dBi"],k:["","sym","num","unit"],cls:"key"},
+  {c:["Half-power beamwidth","θ3dB",fmtAngle(hp),"deg"],k:["","sym","num","unit"],cls:"key"},
+  {c:["First-null angle","",fmtAngle(nl),"deg"],k:["","sym","num","unit"]},
+  {c:["First sidelobe level","SLL",f1(m.sll),"dB"],k:["","sym","num","unit"],cls:"key"},
+  {c:["Uniform reference beamwidth","",fmtAngle(hp0),"deg"],k:["","sym","num","unit"]},
+  {c:["Uniform reference sidelobe","",f1(m0.sll),"dB"],k:["","sym","num","unit"]}
+ ]);
+ var tm=Math.min(90,Math.max(2.5*(nl||8),4*(hp||8))),N=720,xs=[],y1=[],y0=[];
+ for(var i=0;i<=N;i++){var t=-tm+2*tm*i/N;xs.push(t);y1.push(Math.max(-60,dish(p,dl,t)));y0.push(Math.max(-60,dish(0,dl,t)))}
+ var marks=hp==null?[]:[{x:hp/2,y:-3.01},{x:-hp/2,y:-3.01}];
+ plot("pd",{x:[-tm,tm],y:[-60,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:xs,y:y1,color:ACC,name:"taper p = "+p,w:2},{x:xs,y:y0,color:"#8a8a82",name:"uniform (Airy)",dash:"6 4",w:1.5}],hl:[{y:-3}],marks:marks});
+ var tz=Math.min(90,Math.max(2*(hp||8),0.5)),zx=[],zy=[],zy0=[];
+ for(i=0;i<=300;i++){t=-tz+2*tz*i/300;zx.push(t);zy.push(Math.max(-40,dish(p,dl,t)));zy0.push(Math.max(-40,dish(0,dl,t)))}
+ plot("pz",{x:[-tz,tz],y:[-40,0],xl:"Angle from boresight (deg)",yl:"Normalised pattern (dB)",xs:"angle (deg)",series:[{x:zx,y:zy,color:ACC,name:"taper p = "+p},{x:zx,y:zy0,color:"#8a8a82",name:"uniform",dash:"6 4"}],hl:[{y:-3}]});
+ var gx=[],gy=[];for(var d=0.3;d<=6.001;d+=0.05){gx.push(d);gy.push(dishGainDb(d,S.f,S.eta,p))}
+ plot("pg",{x:[0,6],y:[niceMin(gy[0]),niceMax(gy[gy.length-1])],xl:"Diameter (m)",yl:"Gain (dBi)",xs:"D (m)",series:[{x:gx,y:gy,color:ACC,name:"G(D)",w:2}],marks:[{x:Math.min(S.D,6),y:G}]});
+ var fx=[],fy=[];for(var ff=2;ff<=40.001;ff+=0.25){fx.push(ff);fy.push(dishGainDb(S.D,ff,S.eta,p))}
+ plot("pf",{x:[0,40],y:[niceMin(fy[0]),niceMax(fy[fy.length-1])],xl:"Frequency (GHz)",yl:"Gain (dBi)",xs:"f (GHz)",series:[{x:fx,y:fy,color:ACC,name:"G(f)",w:2}],marks:[{x:S.f,y:G}]});
+ var am=S.amax,ax=[],ay=[],ay2=[];
+ for(i=0;i<=900;i++){t=-am+2*am*i/900;ax.push(t);ay.push(Math.max(-60,arr(S.N,S.dl,t,S.th0,S.q)));ay2.push(Math.max(-60,dbf(af(S.N,S.dl,t,S.th0))))}
+ var gd=gratingD(S.th0),gl=RF.gratingLobeVisible(S.dl,S.th0);
+ var ulaBw=RF.ulaHalfPower(S.N,S.dl,S.th0);
+ var bwText=ulaBw.complete?f2(ulaBw.width):(ulaBw.lo==null&&ulaBw.hi==null?"No crossing in forward hemisphere":"Endfire-limited; one half-power crossing");
+ var scanloss=Math.abs(S.th0)>=90?Infinity:-20*S.q*Math.log10(Math.cos(S.th0*D2R));
+ rowsTable("r2",[
+  {c:["Half-power beamwidth at scan","θ3dB",bwText,"deg"],k:["","sym","num","unit"],cls:"key"},
+  {c:["Broadside approximation 0.886 λ/(N d)","",f2(0.886/(S.N*S.dl)*R2D),"deg"],k:["","sym","num","unit"]},
+  {c:["Element-pattern scan loss","",fmtDb(scanloss),"dB"],k:["","sym","num","unit"]},
+  {c:["Grating lobe in visible space?", "", gl?"YES":"NO", ""],k:["","sym","num","unit"]}
+ ]);
+ plot("pa",{x:[-am,am],y:[-60,0],xl:"Angle from broadside (deg)",yl:"Pattern (dB)",xs:"angle (deg)",series:[{x:ax,y:ay,color:ACC,name:"array × element"},{x:ax,y:ay2,color:"#8a8a82",name:"array factor",dash:"6 4"}],vl:[{x:S.th0}],hl:[{y:-3}]});
+ var cx=[],cy=[];for(t=0;t<=90;t++){cx.push(t);cy.push(gratingD(t))}
+ plot("pgl",{x:[0,90],y:[0.4,1.0],xl:"Scan angle (deg)",yl:"Maximum d/λ",xs:"scan (deg)",series:[{x:cx,y:cy,color:ACC,name:"limit",w:2}]});
+ var px=[],py=[];
+ for(i=0;i<=360;i++){var ang=-90+180*i/360;var val=RF.planarScanFactor(S.nx,S.ny,S.dx,S.dy,ang,S.scan,S.phi0);var elem=Math.cos(ang*D2R);px.push(ang);py.push(Math.max(-60,dbf(val)+(elem>0?S.qp*20*Math.log10(elem):-40)))}
+ var pScanLoss=RF.planarScanLossDb(S.scan,S.qp);
+ var pBw=RF.planarScanHalfPower(S.nx,S.ny,S.dx,S.dy,S.scan,S.phi0,S.qp);
+ var pBwText=pBw.complete?f2(pBw.width):(pBw.lo==null&&pBw.hi==null?"No crossing in forward hemisphere":"Endfire-limited; one half-power crossing");
+ rowsTable("r3",[
+  {c:["Planar scan loss, projected aperture + element",fmtDb(pScanLoss),"dB"],k:["","num","unit"],cls:"key"},
+  {c:["Broadside beamwidth, x plane, 0.886 λ/(Nx dx)",f2(0.886/(S.nx*S.dx)*R2D),"deg"],k:["","num","unit"]},
+  {c:["Scan-plane half-power beamwidth",pBwText,"deg"],k:["","num","unit"]},
+  {c:["Projected-aperture directivity factor cos θs",f3(Math.cos(S.scan*D2R)),"–"],k:["","num","unit"]}
+ ]);
+ plot("pp",{x:[-90,90],y:[-60,0],xl:"Angle in the scan plane (deg)",yl:"Pattern (dB)",xs:"angle (deg)",series:[{x:px,y:py,color:ACC,name:"planar array",w:2}],vl:[{x:S.scan}],hl:[{y:-3}]});
+ lastPat={p:p,dl:dl,S:S,hp:hp};
+ drawPolar(p,dl,S,hp);
+ draw3d(p,dl,S,hp);
+ drawPointing(hp,p,S.D,S.f);
+}
+build();figs();hashSet(ids);bind(ids,run);
+function redrawPointing(){if(lastPat)drawPointing(lastPat.hp,lastPat.p,lastPat.S.D,lastPat.S.f)}
+$("delta").addEventListener("input",redrawPointing);
+window.addEventListener("resize",redrawPointing);
+$("patReflector").addEventListener("click",function(){setPatKind("reflector")});
+$("patPlanar").addEventListener("click",function(){setPatKind("planar")});
+init3d();
+run();
+
+</script>
+<script src="js/site.js"></script>
+</body>
+</html>
