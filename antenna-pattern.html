@@ -7,18 +7,41 @@
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <style>
-.polar-wrap{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
-@media(max-width:860px){.polar-wrap{grid-template-columns:1fr}#pattern3d{height:320px}}
-#pattern3d{width:100%;height:420px;display:block}
-.view3d{align-self:start}
-#polar,#polarZoom{width:100%;height:auto;display:block;border:1px solid var(--rule);background:var(--plot);border-radius:8px}
-.pat-legend{position:absolute;right:12px;bottom:12px;display:flex;gap:8px;align-items:stretch;pointer-events:none;font:.72rem var(--sans);color:#f4f7fb;text-shadow:0 1px 2px #000}
-.pat-scale{width:12px;border-radius:4px;background:linear-gradient(#ef4444,#facc15,#38bdf8);border:1px solid rgba(255,255,255,.35)}
-.pat-scale-labels{display:flex;flex-direction:column;justify-content:space-between;min-height:92px}
-.polar-legend{display:flex;flex-wrap:wrap;gap:14px;font:.82rem var(--sans);color:var(--ink);margin:8px 0 0}
+.polar-wrap{display:grid;grid-template-columns: .86fr 1.14fr;gap:16px;align-items:stretch}
+.polar-wrap figure{margin:0;background:var(--plot);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+#pattern3d{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:grab}
+.pattern-panel{background:radial-gradient(ellipse at 50% 62%,#173761,#071324 74%)}
+.pattern-panel .hud{inset:18px 18px auto;font:.85rem/1.45 var(--sans);color:#bad2ec}
+.pattern-panel .hud strong{font-size:1.03rem;color:#f8fbff}
+#polar,#polarZoom{border:0;border-radius:0;font:16px var(--sans)}
+#polar text,#polarZoom text,#pointVis text{fill:var(--mut)}
+#polarZoom{border-top:1px solid var(--rule)}
+.pat-legend{position:absolute;inset:auto 18px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;font:.78rem var(--sans);color:#e1efff}
+.pat-scale{flex:1;max-width:230px}
+.pat-scale::before{content:"";display:block;background:linear-gradient(90deg,#163871,#317ff2,#21ded0,#ffd354,#ff6340);height:7px;border-radius:4px;margin-bottom:6px}
+.pat-scale-labels{display:flex;justify-content:space-between}
+.contour::before{content:"";display:inline-block;width:16px;border-top:2px solid white;vertical-align:middle;margin-right:6px}
+.polar-legend{display:flex;flex-wrap:wrap;gap:14px;font:.84rem var(--sans);color:var(--ink);justify-content:center;padding:14px 0 0}
 .polar-legend span{display:inline-flex;align-items:center;gap:6px}
-.polar-legend i{display:inline-block;width:22px;height:0;border-top:2px solid #1f4e8c}
-.polar-legend i.arr{border-top:2px dashed #0e7490}
+.polar-legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--acc)}
+.polar-legend i.arr{border-top:2px dashed var(--acc2)}
+#pat3dBar{justify-content:space-between}
+#pat3dBar button:hover:not(.on){background:var(--bg2)!important}
+#pat3dBar button:focus-visible{outline-offset:-4px}
+#delta{accent-color:var(--acc);width:min(330px,48vw)}
+#pointVis{font:15px var(--sans)}
+@media(max-width:860px){
+ .polar-wrap{grid-template-columns:minmax(0,1fr)}
+ .pattern-panel{grid-row:1;height:clamp(388px,83vw,500px)}
+ .polar-wrap figure{display:grid;grid-template-columns:1fr 1fr}
+ .polar-legend{grid-column:1/-1}
+ #polarZoom{border:0}
+}
+@media(max-width:660px){
+ .polar-wrap figure{display:block}
+ #polarZoom{border-top:1px solid var(--rule)}
+ .pat-legend{font-size:.73rem;inset:auto 12px 14px}
+}
 </style>
 </head>
 <body data-calc>
@@ -44,23 +67,23 @@
 <div data-fig="pf" data-h="360" data-cap="<b>Figure 4.</b> Gain versus frequency at the chosen diameter. Gain rises as 20 log frequency for a fixed aperture."></div>
 
 <h2><span>3</span>Polar and 3D pattern</h2>
-<p class="cap">The polar plot shows the reflector cut and the steered planar-array cut. A narrow beam is a thin spike on the full polar plot, so the inset expands the angular scale around boresight and marks the −3 dB width. The 3D view samples the pattern finely enough to show the main lobe and sidelobes. A narrow reflector beam is a thin spike in 3D; the polar inset is the readable view of that beam and its sidelobes. Toggle between the reflector and the steered planar array. Radius is (dB + 40) / 40, floored at −40 dB.</p>
+<p class="cap">The polar cuts compare both antennas. In 3D, distance from the center is angle from broadside. Height and color show pattern level down to −40 dB. The reflector view expands the angles around boresight.</p>
 <div class="controls-row" id="pat3dBar">
 <div class="seg" role="group" aria-label="3D pattern source">
 <button type="button" class="on" id="patReflector" aria-pressed="true">Reflector</button>
 <button type="button" id="patPlanar" aria-pressed="false">Planar array</button>
 </div>
-<span class="legend" id="pat3dNote">Drag to orbit. The white marker is boresight. On the planar array the gold marker is the scan direction.</span>
+<span class="legend" id="pat3dNote">Drag to rotate the surface. Scroll or pinch to zoom.</span>
 </div>
 <div class="polar-wrap">
 <figure>
-<svg id="polar" viewBox="0 0 520 520" role="img" aria-label="Polar radiation pattern" tabindex="0"></svg>
 <div class="polar-legend"><span><i></i>Reflector</span><span><i class="arr"></i>Planar array</span></div>
-<svg id="polarZoom" viewBox="0 0 520 300" role="img" aria-label="Zoomed polar pattern of the main lobe and first sidelobes" tabindex="0"></svg>
-<figcaption><b>Figure 5.</b> Polar pattern, 0 dB at the outer ring and −40 dB at the centre. Solid blue is the reflector; dashed teal is the planar array. The lower inset expands angles near boresight so the main lobe, −3 dB width, and first sidelobes are readable. Circles on the inset mark the reflector −3 dB points.</figcaption>
+<svg id="polar" viewBox="0 0 520 284" role="img" aria-label="Forward polar radiation pattern" tabindex="0"></svg>
+<svg id="polarZoom" viewBox="0 0 520 324" role="img" aria-label="Zoomed polar pattern of the main lobe and first sidelobes" tabindex="0"></svg>
 </figure>
-<div class="view3d"><canvas id="pattern3d" aria-label="3D antenna pattern"></canvas><div class="hud" id="patternHud">3D pattern</div><div class="pat-legend" id="patternLegend"></div></div>
+<div class="view3d pattern-panel"><canvas id="pattern3d" aria-label="3D antenna pattern"></canvas><div class="hud" id="patternHud">3D pattern</div><div class="pat-legend" id="patternLegend"></div></div>
 </div>
+<p class="cap"><b>Figure 5.</b> Forward polar cuts, from −40 dB at the center to 0 dB at the rim. The inset marks the reflector half-power points. The white contour on the surface traces −3 dB relative to the 0 dB reference.</p>
 
 <h2><span>4</span>Phased array and grating-lobe onset</h2>
 <div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r2"></tbody></table></div>
@@ -76,7 +99,7 @@
 <p class="cap">The Gaussian rule 12 (δ/θ)² is accurate near boresight and drifts from the true circular-aperture pattern beyond about half a beamwidth. Both losses are shown.</p>
 <div class="controls-row"><label for="delta">Pointing offset δ <input id="delta" type="range" min="0" max="3" step="0.01" value="0.4"></label><span id="deltaRead" class="legend"></span></div>
 <figure><svg id="pointVis" viewBox="0 0 960 280" role="img" aria-label="Beam offset from pointing error" tabindex="0"></svg>
-<figcaption><b>Figure 9.</b> Beam axis and the offset direction. The table compares the Gaussian approximation with the true aperture loss.</figcaption></figure>
+<figcaption><b>Figure 9.</b> View along the beam axis. The teal ring is the half-power contour. The red target moves with the pointing offset.</figcaption></figure>
 <div class="table-wrap"><table class="lb"><thead><tr><th>Quantity</th><th class="num">Value</th><th>Unit</th></tr></thead><tbody id="r4"></tbody></table></div>
 
 <h2><span>7</span>Equations</h2>
@@ -172,62 +195,56 @@ function build(){
  var h="";rows.forEach(function(r){if(r[0]=="g")h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>";else h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"' aria-label='"+r[1]+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+r[6]+"</td></tr>"});
  $("tb").innerHTML=h;
 }
-function themeInk(){
- var cs=getComputedStyle(document.documentElement);
- return {
-  ink:cs.getPropertyValue("--ink").trim()||INK,
-  mut:cs.getPropertyValue("--mut").trim()||"#5c5a55",
-  rule:cs.getPropertyValue("--rule").trim()||"#e3e3dc",
-  acc:cs.getPropertyValue("--acc").trim()||ACC,
-  arr:cs.getPropertyValue("--acc2").trim()||"#0e7490"
- };
-}
 function planarCutDb(S,a){
  var afv=RF.planarArrayFactor(S.nx,S.ny,S.dx,S.dy,Math.abs(a),a<0?180:S.phi0,S.scan,S.phi0);
  var elem=Math.cos(a*D2R);
  return Math.max(-40,dbf(afv)+(elem>0?S.qp*20*Math.log10(elem):-40));
 }
 function drawPolar(p,dl,S,hp){
- var T=themeInk();
- var s=$("polar");s.innerHTML="";
- var cx=260,cy=260,R=200;
- function rad(db){var t=Math.max(-40,Math.min(0,db));return (t+40)/40*R}
- s.appendChild(E("circle",{cx:cx,cy:cy,r:R,fill:"none",stroke:T.ink}));
- [-10,-20,-30].forEach(function(db){s.appendChild(E("circle",{cx:cx,cy:cy,r:rad(db),fill:"none",stroke:T.rule}))});
- var step=Math.max(0.05,Math.min(0.4,hp/8));
- function pathOf(fn){var d="";for(var a=-180;a<=180+1e-9;a+=step){var db=fn(a);var rr=rad(db);var x=cx+rr*Math.sin(a*D2R),y=cy-rr*Math.cos(a*D2R);d+=(a===-180?"M":"L")+x.toFixed(1)+" "+y.toFixed(1)}return d}
- s.appendChild(E("path",{d:pathOf(function(a){return dish(p,dl,a)}),fill:"none",stroke:T.acc,"stroke-width":2}));
- s.appendChild(E("path",{d:pathOf(function(a){return planarCutDb(S,a)}),fill:"none",stroke:T.arr,"stroke-width":1.6,"stroke-dasharray":"5 4"}));
- s.appendChild(E("text",{x:cx,y:24,"text-anchor":"middle","font-size":12,"font-family":SANS,fill:T.ink},"boresight"));
- s.appendChild(E("text",{x:18,y:500,"font-size":12,"font-family":SANS,fill:T.acc},"Reflector"));
- s.appendChild(E("text",{x:110,y:500,"font-size":12,"font-family":SANS,fill:T.arr},"Planar array"));
- drawPolarZoom(p,dl,S,hp,T);
-}
-function drawPolarZoom(p,dl,S,hp,T){
- var s=$("polarZoom");s.innerHTML="";
- var cx=260,cy=168,R=118;
- var m=dishMetrics(p);
- var nl=Math.asin(Math.min(1,m.n1/(PI*dl)))*R2D;
- var zoom=Math.max(6,Math.min(18,Math.max(4*hp,2.4*nl)));
- function rad(db){var t=Math.max(-40,Math.min(0,db));return (t+40)/40*R}
- function ang(a){return a/zoom*90}
- s.appendChild(E("circle",{cx:cx,cy:cy,r:R,fill:"none",stroke:T.ink}));
- [-10,-20,-30].forEach(function(db){s.appendChild(E("circle",{cx:cx,cy:cy,r:rad(db),fill:"none",stroke:T.rule}))});
- [-3].forEach(function(db){s.appendChild(E("circle",{cx:cx,cy:cy,r:rad(db),fill:"none",stroke:"#a4261c","stroke-dasharray":"4 3"}))});
- var step=Math.max(0.02,zoom/180);
- function pathOf(fn){var d="",first=true;for(var a=-zoom;a<=zoom+1e-9;a+=step){var db=fn(a);var rr=rad(db);var ad=ang(a);var x=cx+rr*Math.sin(ad*D2R),y=cy-rr*Math.cos(ad*D2R);d+=(first?"M":"L")+x.toFixed(1)+" "+y.toFixed(1);first=false}return d}
- s.appendChild(E("path",{d:pathOf(function(a){return dish(p,dl,a)}),fill:"none",stroke:T.acc,"stroke-width":2.2}));
- s.appendChild(E("path",{d:pathOf(function(a){return planarCutDb(S,a)}),fill:"none",stroke:T.arr,"stroke-width":1.7,"stroke-dasharray":"5 4"}));
- [[hp/2,"+"],[-hp/2,"−"]].forEach(function(pair){
-  var a=pair[0],db=dish(p,dl,a),rr=rad(db),ad=ang(a);
-  s.appendChild(E("circle",{cx:cx+rr*Math.sin(ad*D2R),cy:cy-rr*Math.cos(ad*D2R),r:4,fill:T.acc,stroke:"#fff","stroke-width":1.2}));
- });
- [-zoom,-zoom/2,0,zoom/2,zoom].forEach(function(a){
-  var ad=ang(a),x=cx+(R+16)*Math.sin(ad*D2R),y=cy-(R+16)*Math.cos(ad*D2R);
-  s.appendChild(E("text",{x:x,y:y+4,"text-anchor":"middle","font-size":11,"font-family":MONO,fill:T.mut},(a>0?"+":"")+a.toFixed(1)+"°"));
- });
- s.appendChild(E("text",{x:cx,y:18,"text-anchor":"middle","font-size":12,"font-family":SANS,fill:T.ink},"Main lobe and first sidelobes, angular scale expanded"));
- s.appendChild(E("text",{x:cx,y:292,"text-anchor":"middle","font-size":12,"font-family":SANS,fill:T.mut},"−3 dB ring in red; reflector half-power points marked"));
+ // Both cuts share a dB scale. Only the angular mapping changes in the inset.
+ var m=dishMetrics(p), nl=Math.asin(Math.min(1,m.n1/(PI*dl)))*R2D;
+ var zoom=Math.min(18,Math.max(4*hp,2.4*nl));
+ function cut(id,limit,inset){
+  var s=$(id); s.innerHTML='';
+  var cx=260,cy=inset?284:244,R=192;
+  function rad(db){return (Math.max(-40,Math.min(0,db))+40)/40*R}
+  function point(a,r){
+   var t=a/limit*PI/2;
+   return [cx+r*Math.sin(t),cy-r*Math.cos(t)];
+  }
+  function text(x,y,t){s.appendChild(E('text',{x:x,y:y,'text-anchor':'middle'},t))}
+  function arc(db,stroke,dash){
+   var r=rad(db);
+   s.appendChild(E('path',{d:'M'+(cx-r)+' '+cy+'a'+r+' '+r+' 0 0 1 '+2*r+' 0',fill:'none',stroke:stroke,'stroke-dasharray':dash||'none','stroke-width':1.5}));
+  }
+  if(inset)text(cx,30,'Boresight detail · '+f3(hp)+'° half-power width');
+  [-30,-20,-10,0].forEach(function(db){arc(db,db===0?'var(--mut)':'var(--rule)')});
+  if(inset)arc(-3,'var(--bad)','6 5');
+  for(var i=-3;i<=3;i++){
+   var a=limit*i/3,q=point(a,R),l=point(a,R+24);
+   s.appendChild(E('line',{x1:cx,y1:cy,x2:q[0],y2:q[1],stroke:'var(--rule)','stroke-width':1.4}));
+   text(l[0],l[1]+5,(a>0?'+':'')+Number(a.toPrecision(2))+'°');
+  }
+  [-30,-20,-10,0].forEach(function(db){text(cx+rad(db),cy+28,db===0?'0 dB':db)});
+  function curve(fn,color,dashed){
+   var path='',steps=inset?360:Math.min(3600,Math.max(300,Math.ceil(limit*10/hp)));
+   for(var j=-steps;j<=steps;j++){
+    var a=limit*j/steps,q=point(a,rad(fn(a)));
+    path+=(path?'L':'M')+q[0].toFixed(2)+' '+q[1].toFixed(2);
+   }
+   s.appendChild(E('path',{d:path,fill:color,'fill-opacity':0.09,stroke:color,'stroke-width':dashed?2.3:2.8,'stroke-dasharray':dashed?'7 4':'none','stroke-linejoin':'round'}));
+  }
+  curve(function(a){return planarCutDb(S,a)},'var(--acc2)',true);
+  curve(function(a){return dish(p,dl,a)},'var(--acc)',false);
+  if(inset && hp/2<=limit){
+   [-hp/2,hp/2].forEach(function(a){
+    var q=point(a,rad(dish(p,dl,a)));
+    s.appendChild(E('circle',{cx:q[0],cy:q[1],r:5.5,fill:'var(--bad)',stroke:'var(--plot)','stroke-width':2}));
+   });
+  }
+ }
+ cut('polar',90,false);
+ cut('polarZoom',zoom,true);
 }
 var pat3d=null,patKind="reflector",lastPat=null;
 function init3d(){
@@ -239,7 +256,7 @@ function draw3d(p,dl,S,hp){
  var hpbw=planar?Math.max(0.4,0.886/(S.nx*S.dx)*R2D/Math.max(0.2,Math.cos(S.scan*D2R))):hp;
  pat3d.draw({
   title:planar?"Planar array, steered":"Reflector",
-  hpbwDeg:hpbw,
+  planar:planar, hpbwDeg:hpbw,
   scanDeg:planar?S.scan:0,
   scanPhiDeg:planar?S.phi0:0,
   sampleDb:planar?function(th,ph){
@@ -268,18 +285,42 @@ function drawPointing(hp,p,D,f){
   {c:["True circular-aperture loss",f2(tLoss),"dB"],k:["","num","unit"],cls:"key"},
   {c:["Difference, aperture − Gaussian",f2(tLoss-gLoss),"dB"],k:["","num","unit"]}
  ]);
- var s=$("pointVis");s.innerHTML="";
- var cx=180,cy=150,R=110;
- s.appendChild(E("circle",{cx:cx,cy:cy,r:R,fill:"none",stroke:"#cfcfc8"}));
- s.appendChild(E("line",{x1:cx,y1:cy,x2:cx,y2:cy-R,stroke:ACC,"stroke-width":2}));
- var ang=Math.min(70,delta/Math.max(hp,0.05)*28);
- var x2=cx+R*Math.sin(ang*D2R),y2=cy-R*Math.cos(ang*D2R);
- s.appendChild(E("line",{x1:cx,y1:cy,x2:x2,y2:y2,stroke:RED,"stroke-width":2}));
- s.appendChild(E("text",{x:320,y:80,"font-size":16,"font-family":SANS,fill:INK},"Beam axis"));
- s.appendChild(E("text",{x:320,y:110,"font-size":16,"font-family":SANS,fill:RED},"Offset "+delta.toFixed(2)+"°"));
- s.appendChild(E("text",{x:320,y:150,"font-size":15,"font-family":MONO,fill:INK},"Gaussian "+gLoss.toFixed(2)+" dB"));
- s.appendChild(E("text",{x:320,y:178,"font-size":15,"font-family":MONO,fill:INK},"Aperture "+tLoss.toFixed(2)+" dB"));
- s.appendChild(E("text",{x:320,y:214,"font-size":13,"font-family":SANS,fill:"#5c5a55"},"Gaussian model is the near-boresight approximation."));
+ var s=$('pointVis');s.innerHTML='';
+ var narrow=s.clientWidth<600, W=narrow?360:840, H=narrow?386:248;
+ s.setAttribute('viewBox','0 0 '+W+' '+H);
+ var cx=narrow?180:204,cy=124;
+ var scale=100/Math.max(hp*.78,delta*1.08), r=hp*scale/2;
+ var target=cx+delta*scale;
+ function line(x1,y1,x2,y2,color,dash){
+  s.appendChild(E('line',{x1:x1,y1:y1,x2:x2,y2:y2,stroke:color,'stroke-width':1.6,'stroke-dasharray':dash||'none'}));
+ }
+ function ring(x,radius,stroke,fill){
+  s.appendChild(E('circle',{cx:x,cy:cy,r:radius,stroke:stroke,'stroke-width':2,fill:fill||'none'}));
+ }
+ function label(x,y,t,color,end){
+  s.appendChild(E('text',{x:x,y:y,style:'fill:'+color,'text-anchor':end?'end':'start'},t));
+ }
+ // Face-on view in angular coordinates; rescale to retain the target and beam.
+ var grad=E('radialGradient',{id:'beamFill'});
+ grad.appendChild(E('stop',{offset:0,'stop-color':'var(--acc2)','stop-opacity':.34}));
+ grad.appendChild(E('stop',{offset:1,'stop-color':'var(--acc2)','stop-opacity':.04}));
+ s.appendChild(grad);
+ ring(cx,100,'var(--rule)');
+ line(cx-125,cy,cx+125,cy,'var(--rule)','4 4');
+ line(cx,cy-108,cx,cy+108,'var(--rule)','4 4');
+ ring(cx,r,'var(--acc2)','url(#beamFill)');
+ line(cx,cy,target,cy,'var(--bad)');
+ ring(cx,4,'var(--acc)','var(--acc)');
+ ring(target,8,'var(--bad)');
+ line(target,cy-8,target,cy-29,'var(--bad)');
+ label(target,cy-36,'δ','var(--bad)');
+ var left=narrow?22:396,right=narrow?338:792,y=narrow?258:66;
+ if(!narrow)line(350,32,350,H-32,'var(--rule)');
+ [['Half-power radius',f3(hp/2)+'°','var(--acc2)'],['Pointing offset δ',delta.toFixed(2)+'°','var(--bad)'],['Gaussian loss',f2(gLoss)+' dB','var(--ink)'],['Aperture loss',f2(tLoss)+' dB','var(--ink)']].forEach(function(row,i){
+  var yy=y+i*(narrow?35:41);
+  label(left,yy,row[0],row[2]);label(right,yy,row[1],row[2],true);
+  if(i<3)line(left,yy+11,right,yy+11,'var(--rule)');
+ });
 }
 function run(){
  var S=readIds(ids);
@@ -344,18 +385,14 @@ function run(){
  drawPointing(hp,p,S.D,S.f);
 }
 build();figs();hashSet(ids);bind(ids,run);
-$("delta").addEventListener("input",run);
+function redrawPointing(){if(lastPat)drawPointing(lastPat.hp,lastPat.p,lastPat.S.D,lastPat.S.f)}
+$("delta").addEventListener("input",redrawPointing);
+window.addEventListener("resize",redrawPointing);
 $("patReflector").addEventListener("click",function(){setPatKind("reflector")});
 $("patPlanar").addEventListener("click",function(){setPatKind("planar")});
 init3d();
 run();
-requestAnimationFrame(function(){if(pat3d)pat3d.resize();if(lastPat)draw3d(lastPat.p,lastPat.dl,lastPat.S,lastPat.hp)});
-var themeBtnWait=setInterval(function(){
- var b=$("themeToggle");
- if(!b)return;
- clearInterval(themeBtnWait);
- b.addEventListener("click",function(){if(lastPat)drawPolar(lastPat.p,lastPat.dl,lastPat.S,lastPat.hp)});
-},50);
+
 </script>
 <script src="js/site.js"></script>
 </body>

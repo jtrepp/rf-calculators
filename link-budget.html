@@ -37,16 +37,21 @@
 <div class="table-wrap"><table class="lb"><thead><tr><th>Parameter</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="geomBody"></tbody></table></div>
 
 <h2><span>2</span>Earth view</h2>
-<p class="cap">Drag to orbit the view. The gold arc is elevation at the station. The green ring is the coverage footprint for the chosen minimum elevation. High orbits are drawn closer than true scale so the Earth stays readable; the range label is the true slant range. The Earth view always uses the same elevation and range as the budget. Use LEO geometry, or the pass controls below, to scrub and play a LEO pass.</p>
-<div class="view3d"><canvas id="earth" aria-label="3D Earth view of the station and satellite"></canvas><div class="hud" id="earthHud">Earth view</div></div>
+<p class="cap">Drag to orbit, scroll or pinch to zoom. The gold arc measures elevation above the local horizon. High links are shortened for display; range and coverage use the true satellite position.</p>
+<div class="view3d earth-panel">
+<div id="earthHud">Earth view</div>
+<div class="earth-sky"><canvas id="earth" aria-label="3D Earth view of the station and satellite"></canvas>
+<button type="button" id="earthReset">Reset view</button>
+</div>
 <div class="controls-row" id="leoBar">
 <button type="button" class="b" id="leoGeomBtn">Use LEO geometry</button>
 <button type="button" class="b" id="playBtn">Play</button>
 <label for="scrub">Time <input id="scrub" type="range" min="0" max="5730" step="1" value="0"></label>
-<label for="speed">Speed <input id="speed" type="range" min="1" max="80" step="1" value="20"></label>
 <span id="scrubRead" class="legend">t = 0 s</span>
-<span id="scrubHint" class="legend">Play or scrub switches the budget to LEO geometry so the pass can run.</span>
+<label for="speed">Speed <input id="speed" type="range" min="1" max="80" step="1" value="20"><output id="speedRead" for="speed">20×</output></label>
 </div>
+</div>
+<p id="scrubHint" class="cap">Play or scrub switches the budget to LEO geometry so the pass can run.</p>
 
 <h2><span>3</span>Link budget</h2>
 <p class="cap"><b>Table 1.</b> Downlink budget. Boxed cells are inputs. Boltzmann’s constant is fixed.</p>
@@ -99,6 +104,7 @@
 <script src="js/rf-math.js"></script>
 <script src="js/land.js"></script>
 <script src="vendor/three-bundle.min.js"></script>
+<script src="js/globe.js"></script>
 <script src="js/earth-view.js"></script>
 <script src="vendor/katex/katex.min.js"></script>
 <script src="js/site.js"></script>
@@ -421,13 +427,14 @@
     if (!earth) return;
     var mode = g.mode;
     var follow = passFollow && mode === "leo";
-    earth.setMode(mode === "leo" || g.h <= 5000 ? "leo" : "geo");
+    if (!follow && $("playBtn").textContent === "Pause") {
+      earth.play(false);
+      $("playBtn").textContent = "Play";
+    }
     $("leoGeomBtn").hidden = mode === "leo";
     $("scrubHint").textContent = follow
-      ? "Scrub or play the LEO pass. The Earth view and the budget follow the orbit."
-      : (mode === "leo"
-        ? "The Earth view matches the LEO budget geometry. Play or scrub follows the orbit."
-        : "The Earth view matches the budget geometry. Play or scrub switches to LEO so a pass can run.");
+      ? "The Earth view and the budget follow the LEO pass."
+      : "Move the time slider to switch to a simulated LEO pass and update the budget.";
     earth.update({
       mode: mode,
       lat: num("lat"), lon: num("lon"), satLon: num("satLon"),
@@ -550,10 +557,21 @@
   catch (err) { earth = null; $("earthHud").textContent = "The Earth view could not start. The budget numbers still calculate."; }
   if (!earth) $("earthHud").textContent = "The Earth view needs WebGL. The budget numbers still calculate.";
   if (earth) {
+    $("earthReset").addEventListener("click", earth.reset);
+    var reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    function motionChanged() {
+      $("playBtn").hidden = reduced.matches;
+      if (reduced.matches) {
+        earth.play(false);
+        $("playBtn").textContent = "Play";
+      }
+    }
+    motionChanged();
+    reduced.addEventListener("change", motionChanged);
     $("leoGeomBtn").addEventListener("click", function () { useLeoGeometry(); });
     $("playBtn").addEventListener("click", function () {
       var on = $("playBtn").textContent === "Play";
-      if (on && !passFollow) {
+      if (on && (!passFollow || earth.getTime() >= pass.duration)) {
         beginPass();
         earth.setTime(0);
         $("scrub").value = "0";
@@ -563,7 +581,10 @@
       $("playBtn").textContent = on ? "Pause" : "Play";
       update();
     });
-    $("speed").addEventListener("input", function () { earth.setSpeed(+this.value); });
+    $("speed").addEventListener("input", function () {
+      earth.setSpeed(+this.value);
+      $("speedRead").textContent = this.value + "×";
+    });
     $("scrub").addEventListener("input", function () {
       beginPass();
       earth.setTime(+this.value);

@@ -16,13 +16,17 @@
 <div class="hero-inner">
 <div>
 <div class="kicker">Satellite communications and antennas</div>
-<h1>See the link, the beam, and the orbit.</h1>
-<p>Interactive calculators for engineers, and plain-language explanations for everyone else. Public formulas, example numbers, and pages that work offline.</p>
-<p><a class="b" href="#tools" style="display:inline-block;text-decoration:none">Browse the tools</a></p>
+<h1>See the link, the beam, <em>and the orbit.</em></h1>
+<p>Explore satellite links and antenna patterns with interactive calculators, public formulas, and plain-language explanations. Works offline.</p>
+<a class="b" href="#tools">Browse the tools <span aria-hidden="true">↓</span></a>
 </div>
+<div class="hero-scene">
+<div class="hero-sky">
 <canvas id="heroGlobe" aria-label="Animated globe with a low Earth orbit constellation, ground stations, and a satellite link"></canvas>
 </div>
-<p class="hero-note">The globe shows four bright orbit planes, ground stations, and an animated link from the highlighted station to the satellite currently highest above it. Motion pauses when the globe is off screen or the tab is hidden.</p>
+<div class="hero-note"><span>LEO · 550 km</span><span id="heroLink">Seattle station</span></div>
+</div>
+</div>
 </section>
 <main id="tools">
 <div class="pm"><b>Plain language.</b> Each card is a small laboratory in the browser. Change a number and the result updates. Nothing is uploaded, and the examples are not measurements of a real network.</div>
@@ -64,6 +68,7 @@
 <script src="js/rf-math.js"></script>
 <script src="js/land.js"></script>
 <script src="vendor/three-bundle.min.js"></script>
+<script src="js/globe.js"></script>
 <script src="js/hero-globe.js"></script>
 <script src="js/site.js"></script>
 </body>

@@ -1,242 +1,124 @@
-/* 3D antenna pattern. Dedicated theta/phi mesh so a narrow beam is sampled. */
+/* Angular relief: radial distance is theta, height and color are dB.
+   Sample the supplied RF function directly, including off-axis array lobes. */
 (function (root) {
-  var D2R = Math.PI / 180;
-  var FLOOR = -40;
+  var FLOOR = -40, TAU = 2 * Math.PI;
 
-  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
-
-  function levelColor(db) {
-    var t = clamp((db - FLOOR) / (0 - FLOOR), 0, 1);
-    var r, g, b;
-    if (t < 0.5) {
-      var u = t / 0.5;
-      r = 0.12 + 0.88 * u;
-      g = 0.28 + 0.62 * u;
-      b = 0.85 - 0.55 * u;
-    } else {
-      var v = (t - 0.5) / 0.5;
-      r = 1;
-      g = 0.90 - 0.72 * v;
-      b = 0.30 - 0.22 * v;
-    }
-    return [r, g, b];
-  }
-
-  function radiusOf(db) {
-    return Math.max(0.035, (Math.max(FLOOR, db) - FLOOR) / (0 - FLOOR));
-  }
-
-  function thetaList(hpbwDeg) {
-    var hp = Math.max(0.04, hpbwDeg || 1);
-    var fine = Math.max(0.02, Math.min(0.28, hp / 12));
-    var near = Math.min(90, Math.max(10, 12 * hp));
-    var out = [0];
-    var t = 0;
-    while (t < near - 1e-9) {
-      t = Math.min(near, t + fine);
-      out.push(t);
-    }
-    while (t < 90 - 1e-9) {
-      t = Math.min(90, t + 1.15);
-      out.push(t);
-    }
-    if (out.length > 520) {
-      var slim = [0];
-      var stride = Math.ceil(out.length / 500);
-      for (var i = stride; i < out.length - 1; i += stride) slim.push(out[i]);
-      slim.push(90);
-      return slim;
-    }
-    return out;
-  }
-
-  function dir(thDeg, phDeg) {
-    var th = thDeg * D2R, ph = phDeg * D2R;
-    return {
-      x: Math.sin(th) * Math.cos(ph),
-      y: Math.cos(th),
-      z: Math.sin(th) * Math.sin(ph)
-    };
-  }
-
-  function buildMesh(sampleDb, hpbwDeg) {
-    var thetas = thetaList(hpbwDeg);
-    var phiStep = 3;
-    var nPhi = Math.round(360 / phiStep);
-    var positions = [];
-    var colors = [];
-    var indices = [];
-    var rows = [];
-
-    function pushVertex(th, ph) {
-      var db = sampleDb(th, ph);
-      var r = radiusOf(db);
-      var d = dir(th, ph);
-      positions.push(d.x * r, d.y * r, d.z * r);
-      var c = levelColor(db);
-      colors.push(c[0], c[1], c[2]);
-      return positions.length / 3 - 1;
-    }
-
-    var pole = pushVertex(0, 0);
-    for (var i = 1; i < thetas.length; i++) {
-      var row = [];
-      for (var j = 0; j < nPhi; j++) row.push(pushVertex(thetas[i], j * phiStep));
-      rows.push(row);
-    }
-
-    for (var j0 = 0; j0 < nPhi; j0++) {
-      var a = rows[0][j0], b = rows[0][(j0 + 1) % nPhi];
-      indices.push(pole, a, b);
-    }
-    for (var ri = 0; ri < rows.length - 1; ri++) {
-      for (var k = 0; k < nPhi; k++) {
-        var i00 = rows[ri][k];
-        var i01 = rows[ri][(k + 1) % nPhi];
-        var i10 = rows[ri + 1][k];
-        var i11 = rows[ri + 1][(k + 1) % nPhi];
-        indices.push(i00, i10, i01);
-        indices.push(i01, i10, i11);
+  function buildMesh(opts, limit) {
+    var rows = 200, cols = opts.planar ? 288 : 144;
+    var positions = [], indices = [];
+    for (var i = 0; i <= rows; i++) {
+      var r = i / rows, theta = r * limit;
+      var dishDb = opts.planar ? null : opts.sampleDb(theta, 0);
+      for (var j = 0; j < cols; j++) {
+        var phi = TAU * j / cols;
+        var db = opts.planar ? opts.sampleDb(theta, j * 360 / cols) : dishDb;
+        var level = (Math.max(FLOOR, db) - FLOOR) / -FLOOR;
+        positions.push(r * Math.cos(phi), level, r * Math.sin(phi));
+        if (!i) continue;
+        var a = i * cols + j, b = i * cols + (j+1) % cols;
+        indices.push(a-cols, b-cols, a, a, b-cols, b);
       }
     }
-
     var geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     return geo;
   }
 
-  function line(points, color, opacity) {
-    var geo = new THREE.BufferGeometry().setFromPoints(points);
-    var mat = new THREE.LineBasicMaterial({
-      color: color,
-      transparent: opacity != null && opacity < 1,
-      opacity: opacity == null ? 1 : opacity
-    });
-    return new THREE.Line(geo, mat);
+  function surface() {
+    var material = new THREE.MeshBasicMaterial({side: THREE.DoubleSide, transparent: true});
+    material.onBeforeCompile = function (shader) {
+      shader.vertexShader = `
+        varying vec3 n, pos;
+        void main() {
+          n = normalMatrix * normal;
+          pos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`;
+      shader.fragmentShader = `
+        varying vec3 n, pos;
+        // Palette stops coincide with the five legend stops, 10 dB apart.
+        vec3 palette(float t) {
+          vec3 c = mix(vec3(.086,.22,.443),vec3(.192,.498,.95),clamp(t*4.,0.,1.));
+          c = mix(c,vec3(.13,.87,.816),clamp(t*4.-1.,0.,1.));
+          c = mix(c,vec3(1.,.827,.33),clamp(t*4.-2.,0.,1.));
+          return mix(c,vec3(1.,.388,.251),clamp(t*4.-3.,0.,1.));
+        }
+        void main() {
+          float level = pos.y;
+          vec3 v = normalize(n);
+          float diffuse = abs(dot(v,normalize(vec3(-.45,.75,.48))));
+          vec3 color = palette(level) * (.66 + .45*diffuse);
+          color += .13 * pow(1.-abs(v.z), 3.);
+          // Subtle angular mesh and a pixel-width isoline at -3 dB.
+          vec2 grid = vec2(length(pos.xz)*18., atan(pos.z,pos.x)*7.63944);
+          vec2 lines = abs(fract(grid+.5)-.5) / max(fwidth(grid),vec2(.0001));
+          color += .085*(1.-smoothstep(.0,.85,min(lines.x,lines.y)));
+          float contour = abs(level-.925) / max(.001,fwidth(level));
+          color = mix(vec3(1.),color,smoothstep(.7,1.65,contour));
+          gl_FragColor = vec4(color, .72 + .24*smoothstep(.0,.25,level));
+        }`;
+    };
+    return material;
   }
 
   function mount(canvas, hud, legend) {
-    if (!root.THREE || !canvas) return null;
-    var probeCanvas = document.createElement("canvas");
-    var probe = probeCanvas.getContext("webgl") || probeCanvas.getContext("experimental-webgl");
-    if (!probe) {
-      canvas.insertAdjacentHTML("afterend", "<p class='cap'>The 3D pattern needs WebGL. The polar plot and tables still update.</p>");
+    if (!root.THREE) return null;
+    var renderer;
+    try { renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, alpha:true}); }
+    catch (e) {
+      hud.textContent = 'The 3D view needs WebGL. The polar cuts still update.';
       return null;
     }
-    var renderer;
-    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
-    catch (e) { return null; }
-    renderer.setClearColor(0x071018, 1);
     var scene = new THREE.Scene();
-    var camera = new THREE.PerspectiveCamera(38, 1, 0.05, 40);
+    var camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
     var controls = new THREE.OrbitControls(camera, canvas);
-    camera.position.set(1.55, 1.05, 1.78);
-    controls.target.set(0, 0.38, 0);
+    camera.position.set(1.55, 2.55, 3.5);
+    controls.target.set(0, 0.26, 0);
+    controls.enablePan = false;
     controls.minDistance = 1.2;
-    controls.maxDistance = 6;
+    controls.maxDistance = 9;
     controls.update();
-    camera.lookAt(controls.target);
-    controls.addEventListener("change", function () { renderer.render(scene, camera); });
 
-    var group = new THREE.Group();
-    scene.add(group);
-    var last = null;
-
-    function clearGroup() {
-      while (group.children.length) {
-        var c = group.children[0];
-        group.remove(c);
-        if (c.geometry) c.geometry.dispose();
-        if (c.material) c.material.dispose();
+    var material = surface(), mesh;
+    var base = new THREE.Group();
+    scene.add(base);
+    for (var i=1; i<=4; i++) {
+      var pts = [];
+      for (var j=0; j<=160; j++) {
+        var a = j * TAU / 160;
+        pts.push(new THREE.Vector3(i/4*Math.cos(a), -0.012, i/4*Math.sin(a)));
       }
+      base.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({color:0x88caff, transparent:true, opacity:i===4 ? 0.68 : 0.25})));
     }
+    legend.innerHTML = '<div class="pat-scale"><div class="pat-scale-labels"><span>−40</span><span>−20</span><span>0 dB</span></div></div><span class="contour">−3 dB</span>';
 
-    function addAxes() {
-      group.add(line([new THREE.Vector3(-1.15, 0, 0), new THREE.Vector3(1.15, 0, 0)], 0xf0a0a0, 0.85));
-      group.add(line([new THREE.Vector3(0, -0.15, 0), new THREE.Vector3(0, 1.22, 0)], 0x86efac, 0.95));
-      group.add(line([new THREE.Vector3(0, 0, -1.15), new THREE.Vector3(0, 0, 1.15)], 0x93c5fd, 0.85));
-      var mark = new THREE.Mesh(
-        new THREE.SphereGeometry(0.035, 12, 10),
-        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
-      );
-      mark.position.set(0, 1.08, 0);
-      group.add(mark);
-    }
-
+    function render() { renderer.render(scene, camera); }
     function resize() {
-      var w = canvas.clientWidth || 480;
-      var h = canvas.clientHeight || 420;
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      var w = canvas.clientWidth, h = canvas.clientHeight;
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
       renderer.setSize(w, h, false);
-      camera.aspect = w / Math.max(1, h);
+      camera.aspect = w / h;
+      camera.fov = Math.atan(Math.max(1.17,1.11/camera.aspect)/4.4)*360/Math.PI;
       camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
+      render();
     }
-
-    function drawLegend() {
-      if (!legend) return;
-      legend.innerHTML =
-        "<div class='pat-scale' aria-hidden='true'></div>" +
-        "<div class='pat-scale-labels'><span>0 dB</span><span>−20 dB</span><span>−40 dB floor</span></div>";
-    }
-
     function draw(opts) {
-      last = opts;
-      clearGroup();
-      addAxes();
-      var ref = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 24, 16),
-        new THREE.MeshBasicMaterial({ color: 0x1e3a5f, wireframe: true, transparent: true, opacity: 0.12 })
-      );
-      group.add(ref);
-      var geo = buildMesh(opts.sampleDb, opts.hpbwDeg);
-      var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        side: THREE.DoubleSide
-      }));
-      group.add(mesh);
-      var wire = new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({
-        color: 0xdbeafe,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.16,
-        side: THREE.DoubleSide
-      }));
-      group.add(wire);
-
-      if (opts.scanDeg) {
-        var d = dir(opts.scanDeg, opts.scanPhiDeg || 0);
-        var tip = new THREE.Vector3(d.x * 1.12, d.y * 1.12, d.z * 1.12);
-        group.add(line([new THREE.Vector3(0, 0, 0), tip], 0xfbbf24, 1));
-        var scanMark = new THREE.Mesh(
-          new THREE.SphereGeometry(0.032, 10, 8),
-          new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
-        );
-        scanMark.position.copy(tip);
-        group.add(scanMark);
-      }
-
-      if (hud) {
-        hud.textContent = (opts.title || "Pattern") +
-          "   radius = (dB + 40) / 40   floor −40 dB";
-      }
-      drawLegend();
-      resize();
+      var limit = Math.min(90, opts.planar ? Math.abs(opts.scanDeg) + 3.6*opts.hpbwDeg : 3.15*opts.hpbwDeg);
+      if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); }
+      mesh = new THREE.Mesh(buildMesh(opts, limit), material);
+      scene.add(mesh);
+      hud.innerHTML = '<strong>' + opts.title + '</strong><span>Rim ' + Number(limit.toPrecision(3)) + '°' +
+        (opts.planar ? ' · Scan ' + opts.scanDeg + '° at φ ' + opts.scanPhiDeg + '°' :
+          ' · Half-power width ' + opts.hpbwDeg.toFixed(3) + '°') + '</span>';
+      render();
     }
-
-    window.addEventListener("resize", resize);
+    controls.addEventListener('change', render);
+    new ResizeObserver(resize).observe(canvas);
     resize();
-    drawLegend();
-    requestAnimationFrame(function () {
-      resize();
-      if (last) draw(last);
-    });
-
-    return { draw: draw, resize: resize };
+    return {draw:draw, resize:resize};
   }
-
-  root.RFPattern = { mount: mount, levelColor: levelColor, radiusOf: radiusOf };
-})(typeof window !== "undefined" ? window : this);
+  root.RFPattern = {mount: mount};
+})(window);
