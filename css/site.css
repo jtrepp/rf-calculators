@@ -64,6 +64,7 @@ table.lb,table.mtx{width:100%;border-collapse:collapse;font:.88rem/1.35 var(--sa
 .lb td.sym{font-family:var(--serif);font-style:italic;white-space:nowrap}
 .lb td.num,.lb th.num,.lb td.c,.lb th.c{text-align:right;font-family:var(--mono)}
 .lb td.unit{font-family:var(--mono);color:var(--mut);white-space:nowrap}
+.lb select.unit-sel{max-width:7.2rem;min-height:36px;padding:4px 6px;text-align:left;font:.8rem var(--mono)}
 .lb td.note{color:var(--mut);font-size:.8rem}
 .lb input,.lb select{width:100%;max-width:140px;text-align:right;font:.88rem var(--mono);padding:6px 8px;min-height:40px;color:var(--acc)}
 .lb select{text-align:left;max-width:220px}
@@ -188,6 +189,7 @@ img,video,canvas,svg{max-width:100%}
   table.lb{min-width:0}
   .table-wrap{max-width:100%}
   .lb input,.lb select{max-width:110px}
+  .lb select.unit-sel{max-width:6.4rem}
   .hero{border-radius:0}
 }
 @media (max-width:520px){

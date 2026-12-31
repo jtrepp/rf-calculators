@@ -1,6 +1,7 @@
 /* Node tests for js/rf-math.js. No dependencies.
    Run: node tests/run-tests.mjs */
 import RF from "../js/rf-math.js";
+import RFUnits from "../js/rf-units.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -230,6 +231,53 @@ var gtHtml = fs.readFileSync(path.join(root, "../gt-noise.html"), "utf8");
 check("G/T page cascades rain sky noise", gtHtml.indexOf("skyNoiseAfterRainK") >= 0 && gtHtml.indexOf("Rain emission contribution") >= 0);
 var dopHtml = fs.readFileSync(path.join(root, "../doppler.html"), "utf8");
 check("Doppler page uses Earth-rotation relative velocity", dopHtml.indexOf("leoDopplerPass") >= 0 && dopHtml.indexOf("Earth rotation") >= 0);
+
+near("default GHz display equals the canonical frequency", RFUnits.fromCanonical("frequency", 8.2, "GHz", "GHz"), 8.2, 0);
+near("12 GHz is 12000 MHz", RFUnits.fromCanonical("frequency", 12, "GHz", "MHz"), 12000, 1e-9);
+near("8200 MHz is 8.2 GHz", RFUnits.toCanonical("frequency", 8200, "MHz", "GHz"), 8.2, 1e-12);
+var freqBack = RFUnits.toCanonical("frequency", RFUnits.fromCanonical("frequency", 8.2, "GHz", "kHz"), "kHz", "GHz");
+near("frequency round trip GHz-kHz-GHz", freqBack, 8.2, 1e-12);
+near("default km display equals the canonical length", RFUnits.fromCanonical("length", 35786, "km", "km"), 35786, 0);
+near("1.2 m is 0.0012 km", RFUnits.toCanonical("length", 1.2, "m", "km"), 0.0012, 1e-15);
+var lenBack = RFUnits.toCanonical("length", RFUnits.fromCanonical("length", 550, "km", "m"), "m", "km");
+near("length round trip km-m-km", lenBack, 550, 1e-12);
+near("30 Mbit/s stays 30 Mbit/s", RFUnits.fromCanonical("bitrate", 30, "Mbit/s", "Mbit/s"), 30, 0);
+near("30 Mbit/s is 30000 kbit/s", RFUnits.fromCanonical("bitrate", 30, "Mbit/s", "kbit/s"), 30000, 1e-9);
+
+near("1 W is 0 dBW", RFUnits.fromCanonical("power", 1, "W", "dBW"), 0, 1e-12);
+near("1 W is 30 dBm", RFUnits.fromCanonical("power", 1, "W", "dBm"), 30, 1e-12);
+near("100 W is 20 dBW", RFUnits.fromCanonical("power", 100, "W", "dBW"), 20, 1e-12);
+near("100 W is 50 dBm", RFUnits.fromCanonical("power", 100, "W", "dBm"), 50, 1e-12);
+near("20 dBW is 100 W", RFUnits.toCanonical("power", 20, "dBW", "W"), 100, 1e-12);
+near("50 dBm is 100 W", RFUnits.toCanonical("power", 50, "dBm", "W"), 100, 1e-9);
+var pBack = RFUnits.toCanonical("power", RFUnits.fromCanonical("power", 100, "W", "dBm"), "dBm", "W");
+near("power round trip W-dBm-W", pBack, 100, 1e-9);
+check("0 W cannot become dBW", RFUnits.fromCanonical("power", 0, "W", "dBW") == null);
+check("0 W cannot become dBm", RFUnits.fromCanonical("power", 0, "W", "dBm") == null);
+check("negative power cannot become dBW", RFUnits.fromCanonical("power", -1, "W", "dBW") == null);
+near("default watt display equals the canonical power", RFUnits.fromCanonical("power", 100, "W", "W"), 100, 0);
+near("0 dBm is 0.001 W", RFUnits.toCanonical("power", 0, "dBm", "W"), 0.001, 1e-15);
+near("-30 dBm is 1e-6 W", RFUnits.toCanonical("power", -30, "dBm", "W"), 1e-6, 1e-18);
+
+near("power ratio 2 is 10 log10, about 3.01 dB", RFUnits.ratioToDb(2, "power"), 3.01029995664, 1e-9);
+near("amplitude ratio 2 is 20 log10, about 6.02 dB", RFUnits.ratioToDb(2, "amplitude"), 6.02059991328, 1e-9);
+check("power and amplitude ratios are not interchangeable", Math.abs(RFUnits.ratioToDb(2, "power") - RFUnits.ratioToDb(2, "amplitude")) > 3);
+near("0 dB power ratio is linear 1", RFUnits.fromCanonical("ratio", 0, "dB", "linear"), 1, 1e-12);
+near("30 dBi is linear 1000", RFUnits.fromCanonical("ratio", 30, "dBi", "linear"), 1000, 1e-9);
+near("linear ratio 1000 is 30 dB", RFUnits.toCanonical("ratio", 1000, "linear", "dB"), 30, 1e-12);
+var rBack = RFUnits.toCanonical("ratio", RFUnits.fromCanonical("ratio", 0.5, "dB", "linear"), "linear", "dB");
+near("ratio round trip dB-linear-dB", rBack, 0.5, 1e-12);
+check("zero linear ratio cannot become dB", RFUnits.toCanonical("ratio", 0, "linear", "dB") == null);
+check("negative linear ratio cannot become dB", RFUnits.ratioToDb(-2, "power") == null);
+near("axial ratio 2 is about 6.02 dB as an amplitude ratio", RFUnits.fromCanonical("amplitude", 2, "linear", "dB"), 6.02059991328, 1e-9);
+near("default dB display equals the canonical ratio", RFUnits.fromCanonical("ratio", 0.5, "dB", "dB"), 0.5, 0);
+
+check("link budget loads the shared unit module", html.indexOf("js/rf-units.js") >= 0 && html.indexOf("RFUnits.start") >= 0);
+var siteJs = fs.readFileSync(path.join(root, "../js/site.js"), "utf8");
+check("shared links restore hash values after preset handlers run", siteJs.indexOf("notifyInputs(true)") >= 0 && siteJs.indexOf("applyUnitsFromHash") >= 0);
+check("hash writes keep canonical input values", siteJs.indexOf("RFUnits.canonicalText") >= 0);
+check("antenna pattern binds frequency and diameter units", fs.readFileSync(path.join(root, "../antenna-pattern.html"), "utf8").indexOf('canonical:"GHz"') >= 0);
+check("Doppler binds carrier and loop-bandwidth units", dopHtml.indexOf('canonical:"Hz"') >= 0 && dopHtml.indexOf('canonical:"GHz"') >= 0);
 
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);

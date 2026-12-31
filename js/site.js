@@ -79,28 +79,53 @@
     calculatorInputs().forEach(function (el) {
       if (!el.id || el.type === "button") return;
       var val = el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value;
+      if (window.RFUnits && RFUnits.isInput(el.id)) val = RFUnits.canonicalText(el.id);
       parts.push(encodeURIComponent(el.id) + "=" + encodeURIComponent(val));
     });
     var next = "#" + parts.join("&");
     if (location.hash !== next) history.replaceState(null, "", next);
   }
 
-  function applyHash() {
-    var q = readHash();
+  function applyHashValues(q) {
     var changed = false;
     Object.keys(q).forEach(function (k) {
       var el = $(k);
       if (!el) return;
+      if (el.classList && el.classList.contains("unit-sel")) {
+        el.value = q[k];
+        changed = true;
+        return;
+      }
       if (el.type === "checkbox") el.checked = q[k] === "1" || q[k] === "true";
       else el.value = q[k];
       changed = true;
     });
+    return changed;
+  }
+
+  function notifyInputs(skipPreset) {
+    calculatorInputs().forEach(function (el) {
+      if (skipPreset && el.id === "preset") return;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  function applyHash() {
+    var q = readHash();
+    if (window.RFUnits) RFUnits.applyUnitsFromHash(q);
+    var changed = applyHashValues(q);
+    if (window.RFUnits) RFUnits.adoptCanonicalInputs();
+    if (changed) notifyInputs(false);
+    /* A preset change handler can reload defaults while a shared link is applied.
+       Put the hash values and units back, then recalculate without reloading the preset. */
     if (changed) {
-      calculatorInputs().forEach(function (el) {
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+      if (window.RFUnits) RFUnits.applyUnitsFromHash(q);
+      applyHashValues(q);
+      if (window.RFUnits) RFUnits.adoptCanonicalInputs();
+      notifyInputs(true);
     }
+    if (window.RFUnits) RFUnits.afterRender();
   }
 
   function fieldMessage(el, text) {
@@ -135,6 +160,8 @@
       if (el.hasAttribute("data-optional") && raw === "") {
         fieldMessage(el, "");
         el.removeAttribute("data-site-invalid");
+      } else if (el.getAttribute("data-unit-invalid") === "1") {
+        bad = true;
       } else if (raw === "" || !isFinite(Number(raw))) {
         fieldMessage(el, "Enter a number.");
         bad = true;

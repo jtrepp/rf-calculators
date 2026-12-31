@@ -195,6 +195,7 @@ p.t{font-size:.98rem;margin:10px 0;max-width:820px}
 </main>
 <footer><div><span>Engineering Notes &middot; generic public formulas, educational use</span><span>Page last revised December 2026</span></div></footer>
 <script src="vendor/three-bundle.min.js"></script>
+<script src="js/rf-units.js"></script>
 <script>
 function $(i){return document.getElementById(i)}
 //CORE-START
@@ -421,7 +422,7 @@ function sky(Pz,S,zk){
  $("sky_r").textContent="Peak elevation "+f1(Pz.peakEl)+" deg; keyhole cone radius "+(zk===null?"n/a":f1(zk*R2D)+" deg")}
 
 var last=null;
-function readS(){var S={};ids.forEach(function(i){S[i]=parseFloat($(i).value)});return S}
+function readS(){var S={};ids.forEach(function(i){S[i]=window.RFUnits?RFUnits.canonical(i):parseFloat($(i).value)});return S}
 function rowsHtml(rows){return rows.map(function(r){return "<tr><td>"+r[0]+"</td><td class='sym'>"+(r[1]||"")+"</td><td class='num'>"+r[2]+"</td><td class='unit'>"+r[3]+"</td><td class='note'>"+(r[4]||"")+"</td></tr>"}).join("")}
 function update(){
  var S=readS();
@@ -786,6 +787,7 @@ update();
  if(q.t&&S3){setIndex(Math.round(parseFloat(q.t)*(S3.Pz.A.t.length-1)))}
  if(q.az&&T3.ok){var az=parseFloat(q.az),el=parseFloat(q.cel||25),r=parseFloat(q.r||230),tg=T3.ctl.target;T3.cam.position.set(tg.x+r*Math.cos(el*D2R)*Math.sin(az*D2R),tg.y+r*Math.sin(el*D2R),tg.z+r*Math.cos(el*D2R)*Math.cos(az*D2R));T3.ctl.update();render3d()}
 })();
+if(window.RFUnits)RFUnits.start([{id:"h",kind:"length",canonical:"km"}]);
 </script><script src="js/rf-math.js"></script>
 <script src="vendor/katex/katex.min.js"></script>
 <script src="js/site.js"></script>
