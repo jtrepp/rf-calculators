@@ -1,5 +1,11 @@
 /* Shared cartography and screen-space annotations for the two globes. */
 (function (root) {
+  function canvasSize(canvas) {
+    var w = canvas && canvas.clientWidth || 0;
+    var h = canvas && canvas.clientHeight || 0;
+    return { w: w, h: h, ok: w > 2 && h > 2 };
+  }
+
   function world(p) {
     return new THREE.Vector3(p[0], p[2], -p[1]).divideScalar(RF.RE);
   }
@@ -121,7 +127,9 @@
     var w, h, sky;
 
     function resize() {
-      w = canvas.clientWidth; h = canvas.clientHeight;
+      var size = canvasSize(canvas);
+      if (!size.ok) return;
+      w = size.w; h = size.h;
       var ratio = Math.min(2, devicePixelRatio || 1);
       renderer.setPixelRatio(ratio);
       renderer.setSize(w, h, false);
@@ -205,5 +213,7 @@
       render: render, resize: resize, marker: marker, setSunEcef: setSunEcef,
       drawTerminator: drawTerminator};
   }
-  root.RFGlobe = {mount: mount, world: world, worldDir: worldDir};
-})(window);
+  var api = {mount: mount, world: world, worldDir: worldDir, canvasSize: canvasSize};
+  root.RFGlobe = api;
+  if (typeof module === "object" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);

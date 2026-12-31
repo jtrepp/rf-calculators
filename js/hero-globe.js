@@ -33,6 +33,7 @@
     var visible = true, last, elapsed = 0, raf;
     function draw(t) {
       var w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!(w > 2 && h > 2)) return;
       var ratio = Math.min(2, devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(w * ratio));
       canvas.height = Math.max(1, Math.round(h * ratio));
@@ -135,7 +136,10 @@
   }
 
   function draw(t) {
-    var w = canvas.clientWidth, h = canvas.clientHeight, scale = Math.min(1, w / 450);
+    var size = RFGlobe.canvasSize ? RFGlobe.canvasSize(canvas) : { w: canvas.clientWidth, h: canvas.clientHeight, ok: canvas.clientWidth > 2 && canvas.clientHeight > 2 };
+    if (!size.ok) return;
+    view.resize();
+    var w = size.w, h = size.h, scale = Math.min(1, w / 450);
     var radius = Math.min(w, h) * (w < 420 ? 0.46 : 0.455);
     var simT = t * 6;
     var gmst = RF.gmstRad(simT);
@@ -197,6 +201,7 @@
   }
   if ("IntersectionObserver" in window) new IntersectionObserver(function (entries) {
     visible = entries[0].isIntersecting;
+    if (visible) view.resize();
     sync();
   }).observe(canvas);
   window.addEventListener("resize", function () { view.resize(); sync(); });

@@ -130,6 +130,34 @@
     return s;
   }
 
+  function cleanChartNumber(x, span) {
+    if (!finite(x)) return x;
+    if (Object.is(x, -0)) x = 0;
+    var rounded = Number(Number(x).toPrecision(12));
+    var scale = finite(span) && Math.abs(span) > 0 ? Math.abs(span) : 0;
+    if (scale > 0 && Math.abs(rounded) < 1e-9 * scale) return 0;
+    if (Math.abs(rounded) < 1e-14) return 0;
+    return rounded;
+  }
+
+  /* Converted chart labels: snap floating-point dust to 0, keep small
+     values in plain decimal, and use scientific notation only for very
+     large magnitudes. Table display still uses formatNumber. */
+  function formatChart(x, span) {
+    if (!finite(x)) return "n/a";
+    x = cleanChartNumber(x, span);
+    if (x === 0) return "0";
+    var ax = Math.abs(x);
+    if (ax >= 1e7) {
+      return x.toExponential(4).replace(/\.?0+e/, "e");
+    }
+    if (ax >= 1e-3) return String(+x.toPrecision(4));
+    var decimals = Math.min(16, Math.max(4, Math.ceil(-Math.log10(ax)) + 3));
+    var text = x.toFixed(decimals);
+    if (text.indexOf(".") >= 0) text = text.replace(/0+$/, "").replace(/\.$/, "");
+    return text;
+  }
+
   function plainNumber(text) {
     return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(String(text).trim());
   }
@@ -317,6 +345,7 @@
         displayInput(field);
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
+        notifyDisplayChange();
       });
       el.addEventListener("input", function () { readInput(field); });
     });
@@ -346,6 +375,52 @@
   }
 
   function isInput(id) { return !!fields[id]; }
+
+  function unitOf(id) {
+    var field = fields[id];
+    if (field) return field.unit || field.canonicalUnit;
+    if (typeof document === "undefined") return null;
+    var sel = $(id + "_unit");
+    return sel && sel.value ? sel.value : null;
+  }
+
+  function rowUnit(label, fallback) {
+    if (typeof document === "undefined") return fallback;
+    var want = String(label || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var found = fallback;
+    document.querySelectorAll("main tr").forEach(function (row) {
+      var name = row.children[0] ? row.children[0].textContent.replace(/\s+/g, " ").trim().toLowerCase() : "";
+      var sel = row.querySelector("select.unit-sel");
+      if (sel && name === want) found = sel.value;
+    });
+    return found;
+  }
+
+  function outputPrefKey(label, canonical) {
+    var name = String(label || "out").replace(/\s+/g, " ").trim();
+    return "unitout_" + name.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") + "_" + canonical;
+  }
+
+  /* Charts call this during run(), after results tables are rebuilt and
+     before refreshOutputs recreates the output <select>. Prefer the live
+     selector when it exists; otherwise use the stored output preference. */
+  function outputUnit(label, canonical) {
+    var fallback = canonical;
+    if (typeof document !== "undefined") {
+      var live = rowUnit(label, null);
+      if (live) return live;
+    }
+    var pref = outputPrefs[outputPrefKey(label, canonical)];
+    return pref || fallback;
+  }
+
+  var displayListeners = [];
+  function onDisplayChange(fn) {
+    if (typeof fn === "function") displayListeners.push(fn);
+  }
+  function notifyDisplayChange() {
+    displayListeners.forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
 
   function resetToDefaults() {
     Object.keys(fields).forEach(function (id) {
@@ -452,6 +527,7 @@
           outputPrefs[key] = sel.value;
           refreshOutputs();
           if (window.RFSite && RFSite.writeHash) RFSite.writeHash();
+          notifyDisplayChange();
         });
       }
       var canonText = host.getAttribute("data-canonical-text");
@@ -499,10 +575,16 @@
     ratioToDb: ratioToDb,
     dbToRatio: dbToRatio,
     formatNumber: formatNumber,
+    cleanChartNumber: cleanChartNumber,
+    formatChart: formatChart,
     bindInputs: bindInputs,
     canonical: canonical,
     canonicalText: canonicalText,
     isInput: isInput,
+    unitOf: unitOf,
+    rowUnit: rowUnit,
+    outputUnit: outputUnit,
+    onDisplayChange: onDisplayChange,
     resetToDefaults: resetToDefaults,
     adoptCanonicalInputs: adoptCanonicalInputs,
     applyUnitsFromHash: applyUnitsFromHash,

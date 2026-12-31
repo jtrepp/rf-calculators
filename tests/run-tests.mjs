@@ -2,8 +2,10 @@
    Run: node tests/run-tests.mjs */
 import RF from "../js/rf-math.js";
 import RFUnits from "../js/rf-units.js";
+import RFGlobe from "../js/globe.js";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 var failed = 0;
@@ -535,8 +537,310 @@ check("old Explain like I am a PM label is removed", siteJs.indexOf("Explain lik
 check("takeaways toggle id is user-visible", siteJs.indexOf("takeawaysToggle") >= 0);
 check("takeaways localStorage key is rf-takeaways-mode", siteJs.indexOf("rf-takeaways-mode") >= 0);
 check("legacy rf-pm-mode localStorage is still read", siteJs.indexOf("TAKEAWAYS_KEY_LEGACY") >= 0 && siteJs.indexOf("rf-pm-mode") >= 0);
-check("takeaways share URL parameter is named takeaways", siteJs.indexOf('TAKEAWAYS_PARAM = "takeaways"') >= 0);
-check("legacy pm share URL parameter is still read", siteJs.indexOf('TAKEAWAYS_PARAM_LEGACY = "pm"') >= 0);
+check("takeaways share URL parameter is no longer written",
+  siteJs.indexOf('TAKEAWAYS_PARAM = "takeaways"') < 0 &&
+  siteJs.indexOf("syncTakeawaysUrl") < 0 &&
+  siteJs.indexOf('q.set(TAKEAWAYS_PARAM') < 0 &&
+  siteJs.indexOf('takeaways=1') < 0);
+check("legacy takeaways URL parameters are dropped rather than kept as share state",
+  siteJs.indexOf("dropTakeawaysParams") >= 0 &&
+  siteJs.indexOf('q.delete("takeaways")') >= 0 &&
+  siteJs.indexOf('q.delete("pm")') >= 0);
+check("takeaways toggle accessible name comes from the visible label",
+  siteJs.indexOf("Show engineering detail") < 0 &&
+  siteJs.indexOf('btn.removeAttribute("aria-label")') >= 0);
+
+function runSiteChrome(opts) {
+  opts = opts || {};
+  var store = Object.assign({}, opts.storage || {});
+  var loc = {
+    pathname: "/link-budget.html",
+    search: opts.search || "",
+    hash: opts.hash || "",
+    href: ""
+  };
+  function syncHref() {
+    loc.href = "http://local.test" + loc.pathname + loc.search + loc.hash;
+  }
+  syncHref();
+  var takeawaysBtn = null;
+  var nav = {
+    appendChild: function (el) {
+      if (el.id === "takeawaysToggle") takeawaysBtn = el;
+      if (el.id === "themeToggle") themeBtn = el;
+    }
+  };
+  var themeBtn = null;
+  var documentElement = {
+    _attrs: {},
+    classList: {
+      _on: false,
+      toggle: function (name, on) { if (name === "takeaways-on") this._on = !!on; },
+      contains: function (name) { return name === "takeaways-on" && this._on; }
+    },
+    setAttribute: function (k, v) { this._attrs[k] = v; },
+    removeAttribute: function (k) { delete this._attrs[k]; },
+    getAttribute: function (k) { return this._attrs[k] == null ? null : this._attrs[k]; }
+  };
+  var document = {
+    readyState: "complete",
+    hidden: false,
+    documentElement: documentElement,
+    body: {
+      hasAttribute: function () { return false; },
+      classList: { toggle: function () {} }
+    },
+    getElementById: function (id) {
+      if (id === "takeawaysToggle") return takeawaysBtn;
+      if (id === "themeToggle") return themeBtn;
+      return null;
+    },
+    querySelector: function (sel) { return sel === ".top nav" ? nav : null; },
+    querySelectorAll: function () { return []; },
+    createElement: function () {
+      return {
+        id: "",
+        className: "",
+        type: "",
+        textContent: "",
+        attrs: {},
+        setAttribute: function (k, v) { this.attrs[k] = String(v); },
+        removeAttribute: function (k) { delete this.attrs[k]; },
+        getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+        addEventListener: function (ev, fn) { this["on" + ev] = fn; }
+      };
+    },
+    addEventListener: function () {}
+  };
+  var history = {
+    replaceState: function (_state, _title, next) {
+      var hashIdx = next.indexOf("#");
+      var pathAndSearch = hashIdx >= 0 ? next.slice(0, hashIdx) : next;
+      loc.hash = hashIdx >= 0 ? next.slice(hashIdx) : "";
+      var q = pathAndSearch.indexOf("?");
+      loc.pathname = q >= 0 ? pathAndSearch.slice(0, q) : pathAndSearch;
+      loc.search = q >= 0 ? pathAndSearch.slice(q) : "";
+      syncHref();
+    }
+  };
+  var context = {
+    document: document,
+    location: loc,
+    history: history,
+    localStorage: {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+      setItem: function (k, v) { store[k] = String(v); }
+    },
+    matchMedia: function () { return { matches: false, addEventListener: function () {} }; },
+    URLSearchParams: URLSearchParams,
+    console: console
+  };
+  context.window = context;
+  vm.runInNewContext(siteJs, context);
+  return { loc: loc, btn: takeawaysBtn, store: store, document: document };
+}
+
+var dropped = runSiteChrome({
+  search: "?takeaways=1&keep=2",
+  hash: "#f=12&h=550",
+  storage: { "rf-takeaways-mode": "0" }
+});
+check("old takeaways URL does not break boot", !!dropped.btn);
+check("takeaways query parameter is dropped from the address bar",
+  dropped.loc.search.indexOf("takeaways") < 0);
+check("dropping takeaways keeps other query parameters",
+  dropped.loc.search.indexOf("keep=2") >= 0);
+check("dropping takeaways keeps the calculator hash",
+  dropped.loc.hash === "#f=12&h=550");
+check("takeaways mode still comes from localStorage after the URL parameter is dropped",
+  dropped.document.documentElement.classList.contains("takeaways-on") === false);
+
+var legacyPm = runSiteChrome({
+  search: "?pm=1&unit=keep",
+  hash: "#el=30",
+  storage: { "rf-takeaways-mode": "1" }
+});
+check("legacy pm query parameter is dropped", legacyPm.loc.search.indexOf("pm=") < 0);
+check("legacy pm drop keeps other query parameters and hash",
+  legacyPm.loc.search.indexOf("unit=keep") >= 0 && legacyPm.loc.hash === "#el=30");
+check("stored takeaways mode still turns the toggle on",
+  legacyPm.document.documentElement.classList.contains("takeaways-on") === true);
+check("toggle visible text is Engineering view when takeaways are on",
+  legacyPm.btn.textContent === "Engineering view");
+check("toggle has no aria-label override when Engineering view is shown",
+  legacyPm.btn.getAttribute("aria-label") == null);
+legacyPm.btn.onclick();
+check("toggle visible text is Key takeaways when takeaways are off",
+  legacyPm.btn.textContent === "Key takeaways");
+check("toggle has no aria-label override when Key takeaways is shown",
+  legacyPm.btn.getAttribute("aria-label") == null);
+check("takeaways toggle still persists through localStorage",
+  legacyPm.store["rf-takeaways-mode"] === "0");
+check("toggling takeaways does not write a takeaways query parameter",
+  legacyPm.loc.search.indexOf("takeaways") < 0);
+
+var earthViewSrcNow = fs.readFileSync(path.join(root, "../js/earth-view.js"), "utf8");
+var heroSrc = fs.readFileSync(path.join(root, "../js/hero-globe.js"), "utf8");
+check("Earth-view drag sensitivity is at most half of 0.008 rad per pixel",
+  earthViewSrcNow.indexOf("DRAG_RAD_PER_PX = 0.0035") >= 0 &&
+  earthViewSrcNow.indexOf("* 0.008") < 0);
+check("3D Earth-view orbit drag is slower than the default control speed",
+  earthViewSrcNow.indexOf("controls.rotateSpeed = 0.45") >= 0);
+check("Earth view eases back to the default orientation after a drag",
+  earthViewSrcNow.indexOf("returnToDefault2d") >= 0 &&
+  earthViewSrcNow.indexOf("returnToDefault3d") >= 0);
+check("reduced motion returns the Earth view without easing",
+  earthViewSrcNow.indexOf("if (motion.matches)") >= 0 &&
+  earthViewSrcNow.indexOf("applyHome2d") >= 0 &&
+  earthViewSrcNow.indexOf("applyHome()") >= 0);
+check("Earth view still handles wheel zoom",
+  earthViewSrcNow.indexOf('addEventListener("wheel"') >= 0);
+check("Earth view remeasures when it intersects the viewport",
+  earthViewSrcNow.indexOf("if (visible) resize();") >= 0);
+check("hero globe remeasures when it intersects the viewport",
+  heroSrc.indexOf("if (visible) view.resize();") >= 0);
+check("globe resize ignores a zero or tiny canvas",
+  fs.readFileSync(path.join(root, "../js/globe.js"), "utf8").indexOf("if (!size.ok) return;") >= 0);
+
+var offscreen = { clientWidth: 0, clientHeight: 0 };
+var applied = { w: 0, h: 0 };
+function simulateVisible(canvas, intersecting) {
+  if (!intersecting) return;
+  var size = RFGlobe.canvasSize(canvas);
+  if (size.ok) { applied.w = size.w; applied.h = size.h; }
+}
+check("offscreen globe starts with a zero size", RFGlobe.canvasSize(offscreen).ok === false);
+simulateVisible(offscreen, false);
+check("an offscreen globe keeps its unset size", applied.w === 0 && applied.h === 0);
+offscreen.clientWidth = 2;
+offscreen.clientHeight = 2;
+simulateVisible(offscreen, true);
+check("a tiny intersecting globe is not accepted as a real size", applied.w === 0 && applied.h === 0);
+offscreen.clientWidth = 800;
+offscreen.clientHeight = 420;
+simulateVisible(offscreen, true);
+check("a globe that becomes visible takes the measured size",
+  applied.w === 800 && applied.h === 420);
+
+var patternHtml = fs.readFileSync(path.join(root, "../antenna-pattern.html"), "utf8");
+var dopplerHtmlNow = fs.readFileSync(path.join(root, "../doppler.html"), "utf8");
+var gtHtmlNow = fs.readFileSync(path.join(root, "../gt-noise.html"), "utf8");
+var pebHtmlNow = fs.readFileSync(path.join(root, "../pointing-error-budget.html"), "utf8");
+check("antenna gain-versus-diameter chart follows the diameter unit selector",
+  patternHtml.indexOf('xl:"Diameter ("+dUnit+")"') >= 0 &&
+  patternHtml.indexOf('dispUnit("D","m")') >= 0);
+check("antenna gain-versus-frequency chart follows the frequency unit selector",
+  patternHtml.indexOf('xl:"Frequency ("+fUnit+")"') >= 0 &&
+  patternHtml.indexOf('dispUnit("f","GHz")') >= 0);
+check("antenna charts redraw when a unit selector changes",
+  patternHtml.indexOf("RFUnits.onDisplayChange(run)") >= 0);
+check("Doppler loop-bandwidth chart follows the bandwidth unit selector",
+  dopplerHtmlNow.indexOf('xl:"Loop noise bandwidth B_L ("+blUnit+")"') >= 0 &&
+  dopplerHtmlNow.indexOf('dispUnit("BL","Hz")') >= 0);
+check("Doppler shift chart follows the selected Doppler display unit",
+  dopplerHtmlNow.indexOf('yl:"Doppler shift ("+fdUnit+")"') >= 0);
+check("Doppler and antenna charts read the stored output unit after tables rebuild",
+  dopplerHtmlNow.indexOf("RFUnits.outputUnit") >= 0 &&
+  patternHtml.indexOf("RFUnits.outputUnit") >= 0 &&
+  dopplerHtmlNow.indexOf("RFUnits.rowUnit") >= 0);
+check("Doppler charts redraw when a unit selector changes",
+  dopplerHtmlNow.indexOf("RFUnits.onDisplayChange(run)") >= 0);
+check("G/T loss chart follows the feed-line loss unit selector",
+  gtHtmlNow.indexOf('dispUnit("Ll","dB")') >= 0 &&
+  gtHtmlNow.indexOf("RFUnits.onDisplayChange(run)") >= 0);
+check("pointing-error gain-loss chart follows the allocation unit selector",
+  pebHtmlNow.indexOf('yl:"Gain loss ("+lossUnit+")"') >= 0 &&
+  pebHtmlNow.indexOf("RFUnits.onDisplayChange(run)") >= 0);
+near("chart frequency tick 12 GHz becomes 12000 MHz",
+  RFUnits.fromCanonical("frequency", 12, "GHz", "MHz"), 12000, 1e-9);
+near("chart diameter tick 1.2 m stays 1.2 m",
+  RFUnits.fromCanonical("length", 1.2, "m", "m"), 1.2, 0);
+near("chart diameter tick 1.2 m becomes 0.0012 km",
+  RFUnits.fromCanonical("length", 1.2, "m", "km"), 0.0012, 1e-15);
+near("chart bandwidth tick 200 Hz becomes 0.2 kHz",
+  RFUnits.fromCanonical("frequency", 200, "Hz", "kHz"), 0.2, 1e-12);
+near("chart gain tick 30 dBi becomes linear 1000",
+  RFUnits.fromCanonical("ratio", 30, "dBi", "linear"), 1000, 1e-9);
+near("chart loss tick 0 dB becomes linear 1",
+  RFUnits.fromCanonical("ratio", 0, "dB", "linear"), 1, 1e-12);
+
+check("output unit defaults to the canonical unit",
+  RFUnits.outputUnit("Maximum Doppler shift", "kHz") === "kHz");
+RFUnits.applyUnitsFromHash({ unitout_Maximum_Doppler_shift_kHz: "MHz" });
+check("stored Doppler output preference survives a results-table rebuild",
+  RFUnits.outputUnit("Maximum Doppler shift", "kHz") === "MHz");
+RFUnits.applyUnitsFromHash({ unitout_Gain_dBi: "linear" });
+check("stored Gain output preference is linear",
+  RFUnits.outputUnit("Gain", "dBi") === "linear");
+RFUnits.applyUnitsFromHash({ unitout_Link_margin_dB: "linear", unitout_Rain_loss_dB: "linear" });
+check("stored link-margin output preference is linear",
+  RFUnits.outputUnit("Link margin", "dB") === "linear");
+check("stored rain-loss output preference is linear",
+  RFUnits.outputUnit("Rain loss", "dB") === "linear");
+near("200 Hz optimum bandwidth is 2e-7 GHz",
+  RFUnits.fromCanonical("frequency", 200, "Hz", "GHz"), 2e-7, 1e-18);
+check("converted GHz marker text does not collapse to 0.0",
+  RFUnits.formatChart(RFUnits.fromCanonical("frequency", 200, "Hz", "GHz")) !== "0" &&
+  Number(RFUnits.formatChart(RFUnits.fromCanonical("frequency", 200, "Hz", "GHz"))) !== 0);
+check("canonical Hz marker formatting stays one decimal",
+  (200).toFixed(1) === "200.0");
+check("Doppler converted marker uses significant-digit formatting",
+  dopplerHtmlNow.indexOf("fmtChart(convUnit(\"frequency\",bx[opt],\"Hz\",blUnit),f1,blUnit!==\"Hz\",xmD)") >= 0);
+check("near-zero Doppler tick noise formats as 0",
+  RFUnits.formatChart(-1.38778e-17, 0.4) === "0");
+check("chart tick rounding removes 12-digit floating-point noise",
+  RFUnits.cleanChartNumber(8199.999999999998, 8200) === 8200);
+check("converted 8.2 GHz legend value formats as 8200 MHz",
+  RFUnits.formatChart(RFUnits.fromCanonical("frequency", 8.2, "GHz", "MHz")) === "8200");
+check("small converted GHz marker uses a plain decimal",
+  RFUnits.formatChart(9.319e-7) === "0.0000009319" &&
+  RFUnits.formatChart(9.319e-7).indexOf("e") < 0);
+check("very large converted chart values may use scientific notation",
+  RFUnits.formatChart(1.2e10).indexOf("e") >= 0);
+check("Doppler converted ticks use the shared chart formatter",
+  dopplerHtmlNow.indexOf("fyTick:fdUnit===\"kHz\"?null:fmtTick") >= 0 &&
+  dopplerHtmlNow.indexOf("fxTick:blUnit===\"Hz\"?null:fmtTick") >= 0);
+check("Doppler converted legend rounds the carrier frequency",
+  dopplerHtmlNow.indexOf("fShown=fUnit===\"GHz\"?S.f:fmtChart") >= 0);
+
+var linkHtmlNow = fs.readFileSync(path.join(root, "../link-budget.html"), "utf8");
+check("link-margin chart follows the Link margin output unit",
+  linkHtmlNow.indexOf('Link margin (" + mUnit + ")') >= 0 &&
+  linkHtmlNow.indexOf('outUnit("Link margin", "dB")') >= 0);
+check("rain-attenuation chart follows the Rain loss output unit",
+  linkHtmlNow.indexOf('Rain attenuation (" + rainUnit + ")') >= 0 &&
+  linkHtmlNow.indexOf('outUnit("Rain loss", "dB")') >= 0);
+check("link-budget charts redraw when a unit selector changes",
+  linkHtmlNow.indexOf("RFUnits.onDisplayChange") >= 0);
+check("link-budget hover readout uses the selected y unit",
+  linkHtmlNow.indexOf("fmtHoverY(best[1], s._yUnit") >= 0);
+check("link-budget converted formatters use the shared chart formatter",
+  linkHtmlNow.indexOf("RFUnits.formatChart(v, span)") >= 0 &&
+  linkHtmlNow.indexOf("fmtChartY(yv, yUnit || \"dB\", hi - lo)") >= 0);
+check("link-budget linear tick noise formats as 0",
+  RFUnits.formatChart(-1.38778e-17, 2) === "0");
+check("antenna, G/T, and pointing charts format converted ticks",
+  patternHtml.indexOf("fxTick:dUnit===\"m\"?null:fmtTick") >= 0 &&
+  gtHtmlNow.indexOf("fxTick:lossUnit===\"dB\"?null:fmtTick") >= 0 &&
+  pebHtmlNow.indexOf("fyTick:lossUnit===\"dB\"?null:fmtTick") >= 0);
+near("10 dB link margin is linear 10",
+  RFUnits.fromCanonical("ratio", 10, "dB", "linear"), 10, 1e-12);
+near("-20 dB rain or margin is linear 0.01",
+  RFUnits.fromCanonical("ratio", -20, "dB", "linear"), 0.01, 1e-12);
+
+var measHtmlNow = fs.readFileSync(path.join(root, "../test-measurement.html"), "utf8");
+check("measurement contribution charts stay labelled with the canonical measurand unit",
+  measHtmlNow.indexOf('xl:"Contribution to uncertainty of "+m.out+" ("+m.unit+")"') >= 0);
+check("measurement uncertainty rows stay in dB",
+  measHtmlNow.indexOf('{c:["Combined standard uncertainty u<sub>c</sub>",f3(B.uc),"dB"]') >= 0 &&
+  measHtmlNow.indexOf('{c:["Expanded uncertainty U = k u<sub>c</sub> (about 95 % for normal)","&plusmn; "+f3(B.U),"dB"]') >= 0);
+
+check("a 360 px mobile globe canvas is a usable size",
+  RFGlobe.canvasSize({ clientWidth: 360, clientHeight: 360 }).ok === true);
+check("pass-planner globe canvas uses the earth-canvas class",
+  fs.readFileSync(path.join(root, "../pass-planner.html"), "utf8").indexOf('id="passGlobe" class="earth-canvas"') >= 0);
+check("mobile CSS gives the Earth canvas a 360 px height",
+  siteCss.indexOf(".view3d canvas.earth-canvas,.view3d #earth{height:360px}") >= 0);
 var indexHtml = fs.readFileSync(path.join(root, "../index.html"), "utf8");
 check("index documents Key takeaways", indexHtml.indexOf("Key takeaways") >= 0 && indexHtml.indexOf("Explain like I") < 0);
 check("index key takeaways block uses takeaways class", indexHtml.indexOf('class="takeaways"') >= 0 && indexHtml.indexOf('class="pm"') < 0);

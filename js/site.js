@@ -3,8 +3,6 @@
   var THEME_KEY = "rf-theme";
   var TAKEAWAYS_KEY = "rf-takeaways-mode";
   var TAKEAWAYS_KEY_LEGACY = "rf-pm-mode";
-  var TAKEAWAYS_PARAM = "takeaways";
-  var TAKEAWAYS_PARAM_LEGACY = "pm";
 
   function $(id) { return document.getElementById(id); }
 
@@ -31,18 +29,11 @@
     return v;
   }
 
-  function takeawaysFromUrl() {
+  function dropTakeawaysParams() {
     var q = new URLSearchParams(location.search);
-    if (q.has(TAKEAWAYS_PARAM)) return q.get(TAKEAWAYS_PARAM);
-    if (q.has(TAKEAWAYS_PARAM_LEGACY)) return q.get(TAKEAWAYS_PARAM_LEGACY);
-    return null;
-  }
-
-  function syncTakeawaysUrl(on) {
-    var q = new URLSearchParams(location.search);
-    q.delete(TAKEAWAYS_PARAM_LEGACY);
-    if (on) q.set(TAKEAWAYS_PARAM, "1");
-    else q.delete(TAKEAWAYS_PARAM);
+    if (!q.has("takeaways") && !q.has("pm")) return;
+    q.delete("takeaways");
+    q.delete("pm");
     var search = q.toString();
     var next = location.pathname + (search ? "?" + search : "") + location.hash;
     if (location.pathname + location.search + location.hash !== next) {
@@ -56,7 +47,7 @@
     if (btn) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
       btn.textContent = on ? "Engineering view" : "Key takeaways";
-      btn.setAttribute("aria-label", on ? "Show engineering detail" : "Show key takeaways");
+      btn.removeAttribute("aria-label");
       btn.title = on ? "Hide key takeaways and show engineering detail" : "Show a short plain-language summary";
     }
   }
@@ -87,7 +78,6 @@
       var on = !document.documentElement.classList.contains("takeaways-on");
       try { localStorage.setItem(TAKEAWAYS_KEY, on ? "1" : "0"); } catch (e) {}
       applyTakeaways(on);
-      syncTakeawaysUrl(on);
     });
   }
 
@@ -265,7 +255,6 @@
     else main.insertBefore(bar, main.firstChild);
     $("copyLink").addEventListener("click", function () {
       writeHash();
-      syncTakeawaysUrl(document.documentElement.classList.contains("takeaways-on"));
       copyText(location.href, $("copyLink"));
     });
     $("copyResults").addEventListener("click", function () {
@@ -378,10 +367,9 @@
     ensureChrome();
     var theme = storedTheme();
     applyTheme(theme === "light" || theme === "dark" ? theme : null);
-    var urlTakeaways = takeawaysFromUrl();
-    var takeawaysOn = urlTakeaways != null ? (urlTakeaways === "1" || urlTakeaways === "true") : storedTakeaways() === "1";
+    var takeawaysOn = storedTakeaways() === "1";
     applyTakeaways(takeawaysOn);
-    syncTakeawaysUrl(takeawaysOn);
+    dropTakeawaysParams();
     wrapTables();
     ensureActions();
     renderKatex();
