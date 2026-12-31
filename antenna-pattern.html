@@ -125,6 +125,7 @@
 </main>
 <footer><div><span>Engineering Notes · generic public formulas, educational use</span><span>Page last revised December 2026</span></div></footer>
 <script src="js/rf-math.js"></script>
+<script src="js/rf-units.js"></script>
 <script src="vendor/three-bundle.min.js"></script>
 <script src="js/pattern-view.js"></script>
 <script src="vendor/katex/katex.min.js"></script>
@@ -167,7 +168,7 @@ function plot(id,c){
 }
 function rowsTable(tb,rows){$(tb).innerHTML=rows.map(function(r){return "<tr"+(r.cls?" class='"+r.cls+"'":"")+">"+r.c.map(function(x,i){return "<td"+(r.k&&r.k[i]?" class='"+r.k[i]+"'":"")+">"+x+"</td>"}).join("")+"</tr>"}).join("")}
 function figs(){document.querySelectorAll("[data-fig]").forEach(function(d){var id=d.dataset.fig;d.innerHTML="<figure><svg id='"+id+"' data-h='"+d.dataset.h+"' viewBox='0 0 960 "+d.dataset.h+"' tabindex='0' role='img'></svg><div class='read' id='"+id+"_r'>&nbsp;</div><figcaption>"+(d.dataset.cap||"")+"</figcaption></figure>"})}
-function readIds(ids){var S={};ids.forEach(function(i){S[i]=parseFloat($(i).value)});return S}
+function readIds(ids){var S={};ids.forEach(function(i){S[i]=window.RFUnits?RFUnits.canonical(i):parseFloat($(i).value)});return S}
 function okNums(S,ids){return !ids.some(function(i){return !isFinite(S[i])})}
 function hashSet(ids){var q={};location.hash.replace("#","").split("&").forEach(function(x){var kv=x.split("=");q[kv[0]]=kv[1]});ids.forEach(function(k){if(q[k]!==undefined&&$(k))$(k).value=decodeURIComponent(q[k])});return q}
 function bind(ids,fn){ids.forEach(function(i){$(i).addEventListener("input",fn)})}
@@ -415,6 +416,10 @@ $("patReflector").addEventListener("click",function(){setPatKind("reflector")});
 $("patPlanar").addEventListener("click",function(){setPatKind("planar")});
 init3d();
 run();
+if(window.RFUnits)RFUnits.start([
+ {id:"D",kind:"length",canonical:"m"},
+ {id:"f",kind:"frequency",canonical:"GHz"}
+]);
 
 </script>
 <script src="js/site.js"></script>

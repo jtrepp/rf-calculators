@@ -108,6 +108,7 @@
 <footer><div><span>Engineering Notes · generic public formulas, educational use</span><span>Page last revised December 2026</span></div></footer>
 <script src="js/p839-h0.js"></script>
 <script src="js/rf-math.js"></script>
+<script src="js/rf-units.js"></script>
 <script src="js/land.js"></script>
 <script src="vendor/three-bundle.min.js"></script>
 <script src="js/globe.js"></script>
@@ -220,7 +221,7 @@
   var earth = null;
   var last = null;
 
-  function num(id) { return parseFloat($(id).value); }
+  function num(id) { return window.RFUnits ? RFUnits.canonical(id) : parseFloat($(id).value); }
   function bad(id, test, msg) {
     var el = $(id);
     if (!el) return false;
@@ -235,7 +236,7 @@
   function rainHeightOpt() {
     var raw = $("hRain").value;
     if (raw === "" || raw == null) return null;
-    var v = parseFloat(raw);
+    var v = window.RFUnits ? RFUnits.canonical("hRain") : parseFloat(raw);
     return isFinite(v) ? v : NaN;
   }
 
@@ -631,6 +632,7 @@
 
   function loadPreset(k) {
     var p = PRESET[k];
+    if (window.RFUnits) RFUnits.resetToDefaults();
     Object.keys(p).forEach(function (id) { if ($(id)) $(id).value = p[id]; });
     passFollow = false;
     $("geomMode").value = k === "leo" ? "leo" : "manual";
@@ -713,6 +715,32 @@
   }
 
   loadPreset("geo");
+  if (window.RFUnits) RFUnits.start([
+    { id: "f", kind: "frequency", canonical: "GHz" },
+    { id: "fup", kind: "frequency", canonical: "GHz" },
+    { id: "bw", kind: "frequency", canonical: "MHz" },
+    { id: "rb", kind: "bitrate", canonical: "Mbit/s" },
+    { id: "h", kind: "length", canonical: "km" },
+    { id: "hs", kind: "length", canonical: "km" },
+    { id: "hRain", kind: "length", canonical: "km", optional: true },
+    { id: "p", kind: "power", canonical: "W" },
+    { id: "pup", kind: "power", canonical: "W" },
+    { id: "gt", kind: "ratio", canonical: "dBi" },
+    { id: "gr", kind: "ratio", canonical: "dBi" },
+    { id: "gtup", kind: "ratio", canonical: "dBi" },
+    { id: "obo", kind: "ratio", canonical: "dB" },
+    { id: "lfeed", kind: "ratio", canonical: "dB" },
+    { id: "lp", kind: "ratio", canonical: "dB" },
+    { id: "laMan", kind: "ratio", canonical: "dB" },
+    { id: "lrMan", kind: "ratio", canonical: "dB" },
+    { id: "laManUp", kind: "ratio", canonical: "dB" },
+    { id: "lrManUp", kind: "ratio", canonical: "dB" },
+    { id: "lpolMan", kind: "ratio", canonical: "dB" },
+    { id: "impl", kind: "ratio", canonical: "dB" },
+    { id: "req", kind: "ratio", canonical: "dB" },
+    { id: "ar1", kind: "amplitude", canonical: "linear" },
+    { id: "ar2", kind: "amplitude", canonical: "linear" }
+  ]);
 })();
 </script>
 </body>

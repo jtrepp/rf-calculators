@@ -22,6 +22,7 @@ Each page lists its equations, assumptions, and references. All calculations use
 - 3D Earth view on the link budget, with a LEO time scrubber.
 - Landing globe, dark mode, a persisted “Explain like I’m a PM” toggle, shareable URL state, and copy buttons.
 - Equations on the updated calculator pages are typeset with vendored KaTeX.
+- Unit selectors on the calculator pages convert frequency, length, power, and ratios for display. Calculations stay in the original units, and older shared links keep those defaults.
 
 ## Tests
 
