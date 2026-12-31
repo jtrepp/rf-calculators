@@ -325,6 +325,48 @@ var fromBw = RF.equivalentAperturePattern({ hpbwDeg: 1.0 });
 check("beamwidth-only pattern model succeeds", fromBw.ok === true && fromBw.source === "hpbw");
 near("beamwidth-only pattern matches the entered half-power width", fromBw.features.hpbwDeg, 1.0, 1e-6);
 
+var beam60 = RF.equivalentAperturePattern({ gainDbi: 60, fGHz: 12 });
+check("60 dBi main-beam view succeeds", beam60.ok === true);
+near("60 dBi equivalent half-power beamwidth", beam60.features.hpbwDeg, 0.137, 0.002);
+check("60 dBi main-beam view scales below 1 deg", beam60.limitDeg < 1, "limit=" + beam60.limitDeg);
+check("60 dBi main-beam view is not stuck at the old 12 deg floor", beam60.limitDeg < 12, "limit=" + beam60.limitDeg);
+check("60 dBi main-beam view still covers the first sidelobe",
+  beam60.limitDeg > beam60.features.firstSidelobeDeg,
+  "limit=" + beam60.limitDeg + " sll=" + beam60.features.firstSidelobeDeg);
+var hpSamples = beam60.samples.thetaDeg.filter(function (th) {
+  return Math.abs(th) <= beam60.features.hpbwDeg / 2 + 1e-12;
+}).length;
+check("60 dBi main-beam cut resolves the half-power width", hpSamples >= 8, "samples=" + hpSamples);
+
+var beam42 = RF.equivalentAperturePattern({ gainDbi: 42, fGHz: 12 });
+check("42 dBi main-beam view scales with the beam", beam42.limitDeg < 12 && beam42.limitDeg > beam42.features.hpbwDeg,
+  "limit=" + beam42.limitDeg + " hpbw=" + beam42.features.hpbwDeg);
+var beam35 = RF.equivalentAperturePattern({ gainDbi: 35, fGHz: 12 });
+check("35 dBi main-beam view scales with the beam", beam35.limitDeg < 12 && beam35.limitDeg > beam35.features.firstSidelobeDeg,
+  "limit=" + beam35.limitDeg);
+
+var full60 = RF.equivalentAperturePattern({ gainDbi: 60, fGHz: 12, fullCut: true });
+check("60 dBi full cut stays on the forward hemisphere", full60.ok === true && full60.limitDeg === 90);
+check("60 dBi full-cut samples stay bounded", full60.samples.count <= RF.PATTERN_DRAW_SAMPLE_MAX, "count=" + full60.samples.count);
+var fullPeaks = 0, pi;
+for (pi = 1; pi < full60.samples.db.length - 1; pi++) {
+  if (full60.samples.db[pi] > full60.samples.db[pi - 1] && full60.samples.db[pi] >= full60.samples.db[pi + 1] && full60.samples.db[pi] > -30) fullPeaks++;
+}
+check("60 dBi full cut resolves several sidelobe peaks", fullPeaks >= 7, "peaks=" + fullPeaks);
+var peakIdx = 0, si;
+for (si = 1; si < full60.samples.db.length; si++) if (full60.samples.db[si] > full60.samples.db[peakIdx]) peakIdx = si;
+near("60 dBi full cut keeps the main peak", full60.samples.db[peakIdx], 0, 0.05);
+near("60 dBi full-cut peak stays on boresight", full60.samples.thetaDeg[peakIdx], 0, 1e-9);
+var slWin = full60.samples.thetaDeg.map(function (th, idx) {
+  return { th: th, db: full60.samples.db[idx] };
+}).filter(function (s) {
+  return Math.abs(Math.abs(s.th) - full60.features.firstSidelobeDeg) <= 0.02;
+});
+var slPeak = slWin.reduce(function (best, s) { return s.db > best ? s.db : best; }, -300);
+near("60 dBi full cut resolves the first sidelobe", slPeak, full60.features.firstSidelobeDb, 0.6);
+check("narrow-beam scaling helper matches the drawn 60 dBi limit",
+  RF.patternViewLimitDeg(beam60.features, false) === beam60.limitDeg);
+
 var lbHtml = fs.readFileSync(path.join(root, "../link-budget.html"), "utf8");
 var gtPatHtml = fs.readFileSync(path.join(root, "../gt-noise.html"), "utf8");
 var pebHtml = fs.readFileSync(path.join(root, "../pointing-error-budget.html"), "utf8");

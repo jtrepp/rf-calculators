@@ -200,7 +200,7 @@ function updatePattern(){
  if(!patternPlot)return;
  var bw=parseFloat($("bw").value);
  if(String($("bw").value).trim()===""||!(bw>0)){patternPlot.update({invalid:"Enter a half-power beamwidth above zero to draw the pattern."});return}
- patternPlot.update({hpbwDeg:bw,assume:"Equivalent-aperture model matched to the entered half-power beamwidth. The budget loss remains Gaussian. This is not a measured antenna pattern."});
+ patternPlot.update({hpbwDeg:bw,assume:"Pointing-loss numbers on this page stay Gaussian."});
 }
 function run(){
  updatePattern();

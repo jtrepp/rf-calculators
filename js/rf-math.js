@@ -303,6 +303,7 @@
   var EQUIV_APERTURE_P = 0;
   var EQUIV_APERTURE_F_GHZ = 12;
   var PATTERN_SAMPLE_MAX = 721;
+  var PATTERN_DRAW_SAMPLE_MAX = 1801;
   var PATTERN_FLOOR_DB = -40;
 
   function equivalentDiameterFromGainM(gainDbi, fGHz, eta, p) {
@@ -380,17 +381,117 @@
     return { thetaDeg: thetaDeg, db: db, count: count };
   }
 
+  function uFromTheta(thetaDeg, D, fGHz) {
+    var lam = C_M / (fGHz * 1e9);
+    return Math.PI * (D / lam) * Math.sin(thetaDeg * D2R);
+  }
+  function thetaFromU(u, D, fGHz) {
+    var lam = C_M / (fGHz * 1e9);
+    var s = u / (Math.PI * D / lam);
+    if (s >= 1) return 90;
+    if (s <= -1) return -90;
+    return Math.asin(s) * R2D;
+  }
+
+  function pushLinear(out, a, b, n) {
+    var i;
+    if (!(n >= 2) || !finite(a) || !finite(b)) return;
+    for (i = 0; i < n; i++) out.push(a + (b - a) * i / (n - 1));
+  }
+
+  function uniqueSortedAngles(angles) {
+    angles.sort(function (a, b) { return a - b; });
+    var out = [], i;
+    for (i = 0; i < angles.length; i++) {
+      if (!finite(angles[i])) continue;
+      if (!out.length || Math.abs(angles[i] - out[out.length - 1]) > 1e-12) out.push(angles[i]);
+    }
+    return out;
+  }
+
+  function thinAngles(angles, maxCount) {
+    if (angles.length <= maxCount) return angles;
+    var keep = {}, i, idx, out = [];
+    keep[0] = true;
+    keep[angles.length - 1] = true;
+    for (i = 0; i < angles.length; i++) if (Math.abs(angles[i]) < 1e-12) keep[i] = true;
+    for (i = 0; i < maxCount; i++) {
+      idx = Math.round(i * (angles.length - 1) / (maxCount - 1));
+      keep[idx] = true;
+    }
+    for (i = 0; i < angles.length; i++) if (keep[i]) out.push(angles[i]);
+    return uniqueSortedAngles(out);
+  }
+
+  /* Uniform theta sampling is enough when the step is small compared with the
+     half-power width. High-gain full cuts otherwise skip the main lobe and the
+     first sidelobes, so those cuts are sampled densely near boresight and then
+     in u = π (D/λ) sin θ so later sidelobes stay reasonably resolved. */
+  function samplePatternCut(p, D, fGHz, loDeg, hiDeg, count, features) {
+    count = Math.round(count == null ? 361 : count);
+    if (!(count >= 3)) count = 3;
+    if (count > PATTERN_DRAW_SAMPLE_MAX) count = PATTERN_DRAW_SAMPLE_MAX;
+    if (!(D > 0) || !(fGHz > 0) || !finite(loDeg) || !finite(hiDeg) || hiDeg === loDeg) return null;
+    var hp = features && features.hpbwDeg;
+    var span = hiDeg - loDeg;
+    var step = Math.abs(span) / (count - 1);
+    if (!(hp > 0) || step <= hp / 10) {
+      if (count > PATTERN_SAMPLE_MAX) count = PATTERN_SAMPLE_MAX;
+      return sampleApertureCut(p, D, fGHz, loDeg, hiDeg, count);
+    }
+
+    var sl = features && features.firstSidelobeDeg;
+    var nl = features && features.firstNullDeg;
+    var inner = Math.max(3.2 * hp, sl > 0 ? 2.6 * sl : 0, nl > 0 ? 3.2 * nl : 0);
+    var loInner = Math.max(loDeg, -inner);
+    var hiInner = Math.min(hiDeg, inner);
+    var uLo = uFromTheta(loDeg, D, fGHz);
+    var uHi = uFromTheta(hiDeg, D, fGHz);
+    var uCount = Math.ceil(Math.abs(uHi - uLo) / 1.15) + 1;
+    var budget = Math.min(PATTERN_DRAW_SAMPLE_MAX, Math.max(count, uCount + 121));
+    var innerCount = Math.max(121, Math.round(budget * 0.28));
+    var outerCount = Math.max(8, budget - innerCount);
+    var angles = [], i, db = [], thetaDeg = [];
+
+    pushLinear(angles, loInner, hiInner, innerCount);
+    for (i = 0; i < outerCount; i++) {
+      angles.push(thetaFromU(uLo + (uHi - uLo) * i / (outerCount - 1), D, fGHz));
+    }
+    function addFeature(th) {
+      if (th != null && finite(th) && th >= loDeg - 1e-12 && th <= hiDeg + 1e-12) angles.push(th);
+    }
+    addFeature(0);
+    addFeature(-hp / 2); addFeature(hp / 2);
+    if (nl > 0) { addFeature(-nl); addFeature(nl); }
+    if (sl > 0) { addFeature(-sl); addFeature(sl); }
+    angles = thinAngles(uniqueSortedAngles(angles), PATTERN_DRAW_SAMPLE_MAX);
+    for (i = 0; i < angles.length; i++) {
+      thetaDeg.push(angles[i]);
+      db.push(apertureFieldDb(p, D, fGHz, angles[i]));
+    }
+    return { thetaDeg: thetaDeg, db: db, count: thetaDeg.length };
+  }
+
+  function nicePatternLimitDeg(span) {
+    if (!(span > 0) || !finite(span)) return 90;
+    if (span >= 90) return 90;
+    var exp = Math.floor(Math.log10(span));
+    var base = Math.pow(10, exp);
+    var n = span / base;
+    var nice = n <= 1 + 1e-12 ? 1 : n <= 2 + 1e-12 ? 2 : n <= 5 + 1e-12 ? 5 : 10;
+    return Math.min(90, nice * base);
+  }
+
   function patternViewLimitDeg(features, fullCut) {
     if (fullCut) return 90;
     var hp = features && features.hpbwDeg;
     var nl = features && features.firstNullDeg;
     var sl = features && features.firstSidelobeDeg;
     if (!(hp > 0) || !(nl > 0)) return 90;
-    var span = 12;
-    span = Math.max(span, 3.2 * hp);
+    var span = 3.2 * hp;
     span = Math.max(span, 2.6 * nl);
-    if (sl > 0) span = Math.max(span, 1.35 * sl);
-    return Math.min(90, span);
+    if (sl > 0) span = Math.max(span, 1.55 * sl);
+    return nicePatternLimitDeg(Math.min(90, span));
   }
 
   /* Build a drawable pattern from gain, aperture, or half-power beamwidth.
@@ -409,9 +510,8 @@
         return { ok: false, error: "Enter a finite antenna gain and a frequency above zero." };
       }
       D = equivalentDiameterFromGainM(opts.gainDbi, f, eta, p);
-      assumptions.push("The page supplies gain, not a measured pattern.");
-      assumptions.push("Equivalent uniform circular aperture: diameter chosen so G = η (π D/λ)².");
-      assumptions.push("Assumed aperture efficiency η = " + eta + ", illumination taper p = " + p + ".");
+      assumptions.push("This is not a measured pattern. Equivalent uniform circular aperture with η = " + eta +
+        " and taper p = " + p + "; diameter chosen so G = η (π D/λ)².");
     } else if (opts.hpbwDeg != null) {
       source = "hpbw";
       if (!(f > 0)) f = EQUIV_APERTURE_F_GHZ;
@@ -419,10 +519,9 @@
         return { ok: false, error: "Half-power beamwidth must be greater than 0° and less than 180°." };
       }
       D = equivalentDiameterFromHpbwM(opts.hpbwDeg, f, p);
-      assumptions.push("The page supplies half-power beamwidth, not a measured pattern.");
-      assumptions.push("Equivalent uniform circular aperture whose half-power width matches the entered beamwidth.");
-      assumptions.push("Reference frequency " + f + " GHz sets the equivalent diameter; the angular cut depends on D/λ.");
-      assumptions.push("Assumed aperture efficiency η = " + eta + ", illumination taper p = " + p + ".");
+      assumptions.push("This is not a measured pattern. Equivalent uniform circular aperture with η = " + eta +
+        " and taper p = " + p + ", matched to the entered half-power beamwidth.");
+      assumptions.push("Reference frequency " + f + " GHz sets the diameter; the angular cut depends on D/λ.");
     } else {
       if (!(D > 0) || !(f > 0)) {
         return { ok: false, error: "Enter a diameter and frequency above zero." };
@@ -439,7 +538,9 @@
     if (source === "gain") features.peakGainDbi = opts.gainDbi;
     var fullCut = !!opts.fullCut;
     var limit = patternViewLimitDeg(features, fullCut);
-    var samples = sampleApertureCut(p, D, f, -limit, limit, opts.samples || 361);
+    var sampleCount = opts.samples;
+    if (sampleCount == null) sampleCount = fullCut ? PATTERN_DRAW_SAMPLE_MAX : 361;
+    var samples = samplePatternCut(p, D, f, -limit, limit, sampleCount, features);
     features.notes.forEach(function (n) { assumptions.push(n); });
     return {
       ok: true,
@@ -1214,12 +1315,14 @@
     EQUIV_APERTURE_P: EQUIV_APERTURE_P,
     EQUIV_APERTURE_F_GHZ: EQUIV_APERTURE_F_GHZ,
     PATTERN_SAMPLE_MAX: PATTERN_SAMPLE_MAX,
+    PATTERN_DRAW_SAMPLE_MAX: PATTERN_DRAW_SAMPLE_MAX,
     PATTERN_FLOOR_DB: PATTERN_FLOOR_DB,
     equivalentDiameterFromGainM: equivalentDiameterFromGainM,
     equivalentDiameterFromHpbwM: equivalentDiameterFromHpbwM,
     apertureSidelobeRad: apertureSidelobeRad,
     aperturePatternFeatures: aperturePatternFeatures,
     sampleApertureCut: sampleApertureCut,
+    samplePatternCut: samplePatternCut,
     patternViewLimitDeg: patternViewLimitDeg,
     equivalentAperturePattern: equivalentAperturePattern,
     ulaFactor: ulaFactor,

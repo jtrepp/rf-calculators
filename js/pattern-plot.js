@@ -22,6 +22,47 @@
     return x.toFixed(n == null ? 2 : n);
   }
 
+  function niceTickStep(span, maxTicks) {
+    var raw = span / Math.max(2, maxTicks || 8);
+    if (!(raw > 0) || !finite(raw)) return 1;
+    var exp = Math.floor(Math.log10(raw));
+    var f = raw / Math.pow(10, exp);
+    var n = f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10;
+    return n * Math.pow(10, exp);
+  }
+
+  function tickDecimals(step) {
+    var d = 0, s = Math.abs(step);
+    if (!(s > 0) || !finite(s)) return 0;
+    while (d < 6 && Math.abs(s * Math.pow(10, d) - Math.round(s * Math.pow(10, d))) > 1e-8) d++;
+    return d;
+  }
+
+  function formatTick(a, step) {
+    var v = +Number(a).toFixed(tickDecimals(step));
+    if (v === 0) v = 0;
+    return String(v);
+  }
+
+  function angleReadDecimals(limitDeg) {
+    if (!(limitDeg > 0)) return 2;
+    if (limitDeg >= 5) return 2;
+    if (limitDeg >= 0.5) return 3;
+    if (limitDeg >= 0.05) return 4;
+    return 5;
+  }
+
+  function cursorStepDeg(limitDeg, hpbwDeg, coarse) {
+    var step = limitDeg / (coarse ? 40 : 200);
+    if (hpbwDeg > 0) step = Math.min(step, hpbwDeg / (coarse ? 4 : 20));
+    if (!(step > 0) || !finite(step)) step = 0.01;
+    var exp = Math.floor(Math.log10(step));
+    var base = Math.pow(10, exp);
+    var n = step / base;
+    var nice = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+    return nice * base;
+  }
+
   function cssVar(name, fallback) {
     var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
@@ -61,7 +102,7 @@
       '<figure class="pat-fig">' +
         '<svg class="pat-svg" viewBox="0 0 640 360" role="img" tabindex="0" aria-label="Antenna pattern"></svg>' +
         '<p class="pat-legend"><span class="pat-key main">Main lobe</span><span class="pat-key hp">−3 dB beamwidth</span><span class="pat-key sl">First sidelobe</span><span class="pat-key nl">First null</span></p>' +
-        '<label class="pat-cursor">Inspect angle <input data-slider type="range" min="-90" max="90" step="0.05" value="0"></label>' +
+        '<label class="pat-cursor">Inspect angle <input data-slider type="range" min="-90" max="90" step="any" value="0"></label>' +
         '<div class="read" data-read>Move the pointer, drag the slider, or focus the plot and use the arrow keys.</div>' +
       "</figure>";
 
@@ -164,16 +205,22 @@
       if (!fromSlider) slider.value = String(state.cursorDeg);
       var rel = levelAt(state.cursorDeg);
       var abs = absGainAt(state.cursorDeg);
-      read.textContent = "θ = " + fmt(state.cursorDeg, 2) + "°    pattern = " + fmt(rel, 2) +
+      var dec = angleReadDecimals(lim);
+      read.textContent = "θ = " + fmt(state.cursorDeg, dec) + "°    pattern = " + fmt(rel, 2) +
         " dB    gain = " + fmt(abs, 2) + " dBi";
       requestDraw();
     }
 
     function plotSize() {
       var W = Math.max(280, Math.round(svg.clientWidth || host.clientWidth || 640));
-      var H = state.view === "polar"
-        ? Math.round(clamp(W * 0.72, 300, 460))
-        : Math.round(clamp(W * 0.56, 280, 420));
+      var H;
+      if (state.view === "polar") {
+        H = W < 420
+          ? Math.round(clamp(W * 1.05, 340, 430))
+          : Math.round(clamp(W * 0.72, 300, 460));
+      } else {
+        H = Math.round(clamp(W * 0.56, 280, 420));
+      }
       svg.style.height = H + "px";
       svg.setAttribute("viewBox", "0 0 " + W + " " + H);
       return { W: W, H: H };
@@ -189,7 +236,7 @@
     function drawCartesian(m) {
       var size = plotSize();
       var W = size.W, H = size.H;
-      var L = W < 420 ? 40 : 54;
+      var L = W < 420 ? 46 : 54;
       var R = 12, T = 28, B = 46;
       var PW = W - L - R, PH = H - T - B;
       var x0 = -m.limitDeg, x1 = m.limitDeg, y0 = m.floorDb, y1 = 3;
@@ -208,13 +255,12 @@
         svg.appendChild(el("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: rule, "stroke-width": 1 }));
         addText(svg, { x: L - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 12, "font-family": "var(--mono)" }, String(v), mut);
       });
-      var step = m.limitDeg <= 8 ? 2 : m.limitDeg <= 20 ? 5 : m.limitDeg <= 45 ? 10 : 15;
-      if (W < 420 && step < 5 && m.limitDeg > 8) step = 5;
-      if (W < 420 && m.limitDeg <= 8) step = 2;
-      if (W < 360 && m.limitDeg > 20) step = Math.max(step, 15);
-      for (var a = Math.ceil(x0 / step) * step; a <= x1 + 1e-9; a += step) {
-        svg.appendChild(el("line", { x1: X(a), x2: X(a), y1: T, y2: H - B, stroke: rule, "stroke-width": 1 }));
-        addText(svg, { x: X(a), y: H - B + 16, "text-anchor": "middle", "font-size": 12, "font-family": "var(--mono)" }, String(+a.toFixed(2)), mut);
+      var step = niceTickStep(x1 - x0, W < 420 ? 6 : 10);
+      for (var a = Math.ceil((x0 - 1e-12) / step) * step; a <= x1 + 1e-9; a += step) {
+        var tick = +a.toFixed(tickDecimals(step) + 2);
+        var anchor = Math.abs(tick - x0) < 1e-9 ? "start" : Math.abs(tick - x1) < 1e-9 ? "end" : "middle";
+        svg.appendChild(el("line", { x1: X(tick), x2: X(tick), y1: T, y2: H - B, stroke: rule, "stroke-width": 1 }));
+        addText(svg, { x: X(tick), y: H - B + 16, "text-anchor": anchor, "font-size": 12, "font-family": "var(--mono)" }, formatTick(tick, step), mut);
       }
       svg.appendChild(el("rect", { x: L, y: T, width: PW, height: PH, fill: "none", stroke: ink, "stroke-width": 1.2 }));
       addText(svg, { x: L + PW / 2, y: H - 10, "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "Angle from boresight (deg)", ink);
@@ -226,7 +272,7 @@
           x: X(-feat.hpbwDeg / 2), y: T, width: Math.max(1, X(feat.hpbwDeg / 2) - X(-feat.hpbwDeg / 2)), height: PH,
           fill: acc, "fill-opacity": 0.10
         }));
-        addText(svg, { x: X(0), y: 18, "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "Main lobe", acc);
+        addText(svg, { x: L + 6, y: 18, "text-anchor": "start", "font-size": 12, "font-family": "var(--sans)" }, "Main lobe", acc);
       }
       svg.appendChild(el("line", { x1: L, x2: W - R, y1: Y(-3.0103), y2: Y(-3.0103), stroke: bad, "stroke-dasharray": "6 4", "stroke-width": 1.3 }));
       addText(svg, { x: W - R - 4, y: Math.max(16, Y(-3.0103) - 6), "text-anchor": "end", "font-size": 12, "font-family": "var(--sans)" }, "−3 dB", bad);
@@ -248,20 +294,16 @@
         var hpL = mark(-feat.hpbwDeg / 2, bad);
         var hpR = mark(feat.hpbwDeg / 2, bad);
         if (hpL && hpR) {
-          var hpY = Math.min(H - B - 8, Math.max(hpL.y, hpR.y) + 16);
-          if (hpR.x - hpL.x < 70) {
-            addText(svg, { x: (hpL.x + hpR.x) / 2, y: hpY, "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "HPBW", bad);
-          } else {
-            addText(svg, { x: hpL.x, y: hpY, "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "−3 dB", bad);
-            addText(svg, { x: hpR.x, y: hpY, "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "−3 dB", bad);
-          }
+          addText(svg, { x: L + PW / 2, y: 18, "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "HPBW", bad);
         }
       }
       if (feat.firstSidelobeDeg != null) {
         var slL = mark(-feat.firstSidelobeDeg, acc2);
         var slR = mark(feat.firstSidelobeDeg, acc2);
-        if (slL) addText(svg, { x: slL.x, y: Math.max(T + 14, slL.y - 8), "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
-        if (slR) addText(svg, { x: slR.x, y: Math.max(T + 14, slR.y - 8), "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
+        var slClear = Math.abs(X(feat.firstSidelobeDeg) - X(0)) >= 36 &&
+          (feat.hpbwDeg == null || Math.abs(X(feat.firstSidelobeDeg) - X(feat.hpbwDeg / 2)) >= 28);
+        if (slClear && slL) addText(svg, { x: slL.x, y: Math.max(T + 14, slL.y - 10), "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
+        if (slClear && slR) addText(svg, { x: slR.x, y: Math.max(T + 14, slR.y - 10), "text-anchor": "middle", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
       }
       if (feat.firstNullDeg != null && feat.firstNullDeg <= m.limitDeg) {
         [-feat.firstNullDeg, feat.firstNullDeg].forEach(function (th) {
@@ -287,10 +329,10 @@
       var bad = cssVar("--bad", "#a4261c");
       var plot = cssVar("--plot", "#fffefb");
       var floor = m.floorDb;
-      var pad = W < 420 ? 34 : 42;
+      var pad = W < 420 ? 22 : 42;
       var cx = W / 2;
-      var cy = H - 48;
-      var R = Math.max(80, Math.min(cx - pad, cy - 52));
+      var cy = H - (W < 420 ? 46 : 52);
+      var R = Math.max(80, Math.min(cx - pad, cy - (W < 420 ? 40 : 52)));
       function rad(db) { return (clamp(db, floor, 0) - floor) / -floor * R; }
       function point(theta, r) {
         var t = theta / m.limitDeg * Math.PI / 2;
@@ -307,7 +349,7 @@
           fill: "none", stroke: db === 0 ? mut : rule, "stroke-width": db === 0 ? 1.4 : 1
         }));
         addText(svg, {
-          x: clamp(cx - r, 14, W - 14), y: cy + 16, "text-anchor": "middle", "font-size": 11, "font-family": "var(--mono)"
+          x: clamp(cx + r, 16, W - 16), y: cy + 14, "text-anchor": "middle", "font-size": 11, "font-family": "var(--mono)"
         }, db === 0 ? "0" : String(db), mut);
       });
       svg.appendChild(el("path", {
@@ -315,17 +357,25 @@
         fill: "none", stroke: bad, "stroke-dasharray": "6 5", "stroke-width": 1.4
       }));
       var i, a, q, lab;
-      var ticks = W < 420 ? [-1, 0, 1] : [-3, -2, -1, 0, 1, 2, 3];
-      ticks.forEach(function (k) {
-        var n = W < 420 ? 1 : 3;
-        a = m.limitDeg * k / n;
-        q = point(a, R);
-        lab = point(a, R + 16);
+      var polarStep = niceTickStep(2 * m.limitDeg, W < 420 ? 6 : 8);
+      var polarTicks = [];
+      for (a = 0; a <= m.limitDeg + 1e-12; a += polarStep) {
+        polarTicks.push(+a.toFixed(tickDecimals(polarStep) + 2));
+        if (a > 0) polarTicks.push(-+a.toFixed(tickDecimals(polarStep) + 2));
+      }
+      polarTicks.sort(function (x, y) { return x - y; });
+      polarTicks.forEach(function (ang) {
+        if (Math.abs(ang) > m.limitDeg + 1e-9) return;
+        q = point(ang, R);
+        lab = point(ang, R + 16);
+        var rim = Math.abs(Math.abs(ang) - m.limitDeg) < 1e-9;
         svg.appendChild(el("line", { x1: cx, y1: cy, x2: q[0], y2: q[1], stroke: rule, "stroke-width": 1.2 }));
         addText(svg, {
-          x: clamp(lab[0], 16, W - 16), y: clamp(lab[1] + 4, 32, H - 8),
-          "text-anchor": "middle", "font-size": 12, "font-family": "var(--mono)"
-        }, (a > 0 ? "+" : "") + (+a.toFixed(1)) + "°", mut);
+          x: rim ? (ang > 0 ? clamp(cx + R - 2, 16, W - 8) : clamp(cx - R + 2, 8, W - 16)) : clamp(lab[0], 16, W - 16),
+          y: rim ? cy - 10 : clamp(lab[1] + 4, 32, H - 8),
+          "text-anchor": rim ? (ang > 0 ? "end" : "start") : "middle",
+          "font-size": 12, "font-family": "var(--mono)"
+        }, (ang > 0 ? "+" : "") + formatTick(ang, polarStep) + "°", mut);
       });
 
       var feat = m.features;
@@ -364,8 +414,9 @@
       if (feat.firstSidelobeDeg != null) {
         var sL = mark(-feat.firstSidelobeDeg, acc2);
         var sR = mark(feat.firstSidelobeDeg, acc2);
-        if (sL) addText(svg, { x: sL[0] - 8, y: sL[1] - 8, "text-anchor": "end", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
-        if (sR) addText(svg, { x: sR[0] + 8, y: sR[1] - 8, "text-anchor": "start", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
+        var slClear = sR && Math.abs(sR[0] - cx) >= 36;
+        if (slClear && sL) addText(svg, { x: sL[0] - 8, y: sL[1] - 8, "text-anchor": "end", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
+        if (slClear && sR) addText(svg, { x: sR[0] + 8, y: sR[1] - 8, "text-anchor": "start", "font-size": 12, "font-family": "var(--sans)" }, "SLL", acc2);
       }
       addText(svg, { x: 10, y: 36, "font-size": 12, "font-family": "var(--sans)" }, "−3 dB ring", bad);
 
@@ -383,6 +434,7 @@
       if (!m || !m.ok) return;
       slider.min = String(-m.limitDeg);
       slider.max = String(m.limitDeg);
+      slider.step = String(cursorStepDeg(m.limitDeg, m.features.hpbwDeg, false));
       if (Math.abs(state.cursorDeg) > m.limitDeg) state.cursorDeg = 0;
       slider.value = String(state.cursorDeg);
       if (state.view === "polar") drawPolar(m);
@@ -422,7 +474,7 @@
       var opts = {
         eta: spec.eta,
         p: spec.p,
-        samples: SAMPLE_COUNT,
+        samples: state.fullCut ? 1801 : SAMPLE_COUNT,
         fullCut: state.fullCut
       };
       if (spec.invalid) {
@@ -488,7 +540,7 @@
     });
     svg.addEventListener("keydown", function (ev) {
       if (!state.model || !state.model.ok) return;
-      var step = ev.shiftKey ? 1 : 0.1;
+      var step = cursorStepDeg(state.model.limitDeg, state.model.features.hpbwDeg, ev.shiftKey);
       if (ev.key === "ArrowLeft" || ev.key === "ArrowDown") {
         setCursor(state.cursorDeg - step, false);
         ev.preventDefault();

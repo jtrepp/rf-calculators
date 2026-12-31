@@ -576,7 +576,7 @@
       return { gainDbi: gain, fGHz: freq };
     }
     patternPlot.update({
-      assume: "Equivalent-aperture model from the entered gain and frequency. This is not a measured antenna pattern.",
+      assume: "",
       bySource: { rx: src(gr, f, "gr", "f"), tx: src(gt, f, "gt", "f"), up: src(gtup, fup, "gtup", "fup") }
     });
   }

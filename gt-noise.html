@@ -210,7 +210,7 @@ function updatePattern(){
  var G=window.RFUnits?RFUnits.canonical("G"):parseFloat($("G").value);
  var f=window.RFUnits?RFUnits.canonical("f"):parseFloat($("f").value);
  if(String($("G").value).trim()===""||String($("f").value).trim()===""||!isFinite(G)||!(f>0)){patternPlot.update({invalid:"Enter a finite antenna gain and a frequency above zero to draw the pattern."});return}
- patternPlot.update({gainDbi:G,fGHz:f,assume:"Equivalent-aperture model from the entered gain and frequency. This is not a measured antenna pattern."});
+ patternPlot.update({gainDbi:G,fGHz:f});
 }
 function run(){
  updatePattern();
