@@ -60,13 +60,13 @@
 
 <h2><span>4</span>Atmosphere, rain, modulation, and polarization</h2>
 <div class="table-wrap"><table class="lb"><thead><tr><th>Parameter</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="atmBody"></tbody></table></div>
-<p class="cap">Gaseous attenuation is the ITU-R P.676-10 Annex 2 approximation from 1 to 350 GHz. From 5° to 90° the zenith value is scaled by 1/sin(elevation); below 5° a curved equivalent-height path is used. Rain uses the ITU-R P.618 procedure with P.838 specific attenuation, valid through 55 GHz. Both are labeled approximate. Manual allowances remain available, including separate uplink allowances for a bent-pipe hop. The two ground terminals are assumed co-located.</p>
+<p class="cap">Gaseous attenuation is the ITU-R P.676-10 Annex 2 approximation from 1 to 350 GHz. From 5° to 90° the zenith value is scaled by 1/sin(elevation); below 5° a curved equivalent-height path is used. ITU-R P.838-3 specific rain attenuation covers 1 to 1000 GHz, but the ITU-R P.618 slant-path rain prediction used here is stated only up to 55 GHz. Above 55 GHz the computed rain result is withheld; enter a manual rain allowance instead. Rain height comes from the official ITU-R P.839-4 map unless a rain height is entered. The entered G/T is treated as the clear-sky value. Rain then lowers G/T by raising sky noise, and the same rain attenuation is also applied as path loss. Those are separate effects.</p>
 <p class="cap" id="atmWarn" hidden></p>
 
 <h2><span>5</span>Margin versus elevation</h2>
 <figure><svg id="plot" viewBox="0 0 960 420" role="img" aria-label="Link margin versus elevation angle" tabindex="0"></svg>
 <div class="read" id="read">Move the pointer over the plot, or focus it and use the arrow keys.</div>
-<figcaption><b>Figure 1.</b> Link margin versus elevation. In computed mode, gaseous and rain losses follow elevation, so the low-elevation end is no longer held optimistic by a fixed allowance. Marker: current elevation.</figcaption></figure>
+<figcaption><b>Figure 1.</b> Link margin versus elevation. In computed mode, gaseous and rain losses follow elevation, and rain also lowers G/T through sky noise. Marker: current elevation.</figcaption></figure>
 
 <h2><span>6</span>Rain fade versus annual exceedance</h2>
 <figure><svg id="rainPlot" viewBox="0 0 960 380" role="img" aria-label="Rain attenuation versus annual exceedance" tabindex="0"></svg>
@@ -78,7 +78,8 @@
 <div class="eq"><div class="f" data-tex="\mathrm{EIRP}=10\log_{10}(P_t)+G_t-L_{\mathrm{OBO}}-L_{\mathrm{feed}}" data-display></div><div class="n">(2)</div><div class="d">EIRP with optional output backoff and feeder loss.</div></div>
 <div class="eq"><div class="f" data-tex="L_{fs}=20\log_{10}(d_{\mathrm{km}})+20\log_{10}(f_{\mathrm{MHz}})+32.4478" data-display></div><div class="n">(3)</div><div class="d">Free-space path loss from the exact speed of light, ITU-R P.525 form.</div></div>
 <div class="eq"><div class="f" data-tex="A_g(\theta)\approx A_{z}(f)/\sin\theta" data-display></div><div class="n">(4)</div><div class="d">Approximate gaseous attenuation from a P.676-10 Annex 2 zenith value, for elevation from 5° to 90°.</div></div>
-<div class="eq"><div class="f" data-tex="C/N_0=\mathrm{EIRP}-L_{\mathrm{tot}}+G/T-10\log_{10}k" data-display></div><div class="n">(5)</div><div class="d">k = 1.380649e-23 J/K, shown as -228.6 dBW/K/Hz.</div></div>
+<div class="eq"><div class="f" data-tex="C/N_0=\mathrm{EIRP}-L_{\mathrm{tot}}+G/T-10\log_{10}k" data-display></div><div class="n">(5)</div><div class="d">k = 1.380649e-23 J/K, shown as -228.6 dBW/K/Hz. In rain, G/T is the rain-degraded value, and Ltot still includes the rain path loss.</div></div>
+<div class="eq"><div class="f" data-tex="T_{\mathrm{sky}}=T_{\mathrm{clear}}\,10^{-A_r/10}+T_m(1-10^{-A_r/10})" data-display></div><div class="n">(5a)</div><div class="d">Rain sky noise from the clear-sky brightness temperature and the rain attenuation Ar. Tm = 275 K. Path loss is not subtracted from antenna gain.</div></div>
 <div class="eq"><div class="f" data-tex="(C/N_0)^{-1}=(C/N_0)_{\mathrm{up}}^{-1}+(C/N_0)_{\mathrm{down}}^{-1}" data-display></div><div class="n">(6)</div><div class="d">Optional bent-pipe combination, linear units.</div></div>
 <div class="eq"><div class="f" data-tex="L_{\mathrm{pol}}=-20\log_{10}|\cos\Delta\phi|" data-display></div><div class="n">(7)</div><div class="d">Linear polarization mismatch from tilt angle.</div></div>
 
@@ -87,7 +88,8 @@
 <ul class="as">
 <li>Spherical Earth. GEO look angles use the station latitude and longitude and the satellite longitude.</li>
 <li>Gaseous attenuation is the ITU-R P.676-10 Annex 2 approximation, not the full line-by-line model. Computed gas mode covers 1–350 GHz.</li>
-<li>Rain attenuation follows the published ITU-R P.618 steps through 55 GHz, with an approximate rain height from latitude unless a rain height is entered. It is a prediction method, not a measured fade. The rain input is the annual exceedance percentage.</li>
+<li>Rain attenuation follows the published ITU-R P.618 steps. That slant-path method is stated for frequencies up to 55 GHz. ITU-R P.838-3 specific attenuation itself covers 1 to 1000 GHz, but this page does not extend the P.618 slant-path prediction above 55 GHz and does not clamp or reuse a 55 GHz fade. Rain height is hR = h0 + 0.36 km, with h0 interpolated from the official ITU-R P.839-4 digital map, unless a rain height is entered. The prediction is not a measured fade. The rain input is the annual exceedance percentage.</li>
+<li>The entered receive G/T is the clear-sky value. Clear-sky system temperature is recovered from that G/T and the receive antenna gain. Rain increases sky noise by the cascade above, which lowers G/T. The rain attenuation is also kept as path loss. Antenna gain is not reduced by the rain fade. Spillover is omitted on this page, so the full sky-temperature rise is applied to system temperature. Satellite G/T on the uplink is left unchanged.</li>
 <li>DVB-S2 thresholds are the public AWGN values from ETSI EN 302 307-1 Table 13, using the published spectral efficiency for normal frames and no pilots. Implementation loss is added by the user.</li>
 <li>Bent-pipe uplink and downlink atmosphere losses are evaluated at their own frequencies. The two ground terminals are assumed co-located, so they share elevation, rain rate, and station height.</li>
 <li>No scintillation, cloud, interference, or adjacent-channel model.</li>
@@ -97,12 +99,14 @@
 <li>ITU-R Recommendation P.618, Earth-space propagation prediction.</li>
 <li>ITU-R Recommendation P.676, attenuation by atmospheric gases.</li>
 <li>ITU-R Recommendation P.838, specific rain attenuation.</li>
+<li>ITU-R Recommendation P.839, rain height, including the official 0 °C isotherm map.</li>
 <li>ETSI EN 302 307-1, DVB-S2.</li>
 <li>T. Pratt, C. Bostian and J. Allnutt, <i>Satellite Communications</i>.</li>
 <li>G. Maral and M. Bousquet, <i>Satellite Communication Systems</i>.</li>
 </ol></div></div>
 </main>
 <footer><div><span>Engineering Notes · generic public formulas, educational use</span><span>Page last revised December 2026</span></div></footer>
+<script src="js/p839-h0.js"></script>
 <script src="js/rf-math.js"></script>
 <script src="js/land.js"></script>
 <script src="vendor/three-bundle.min.js"></script>
@@ -119,8 +123,8 @@
   function f2(x) { return isFinite(x) ? x.toFixed(2) : "—"; }
 
   var PRESET = {
-    geo: { f: 12, h: 35786, el: 30, lat: 47.6, lon: -122.2, satLon: -119, psi: 8, inc: 53, elMin: 10, p: 100, obo: 0, lfeed: 0, gt: 30, lp: 0.5, gtr: 15, bw: 36, rb: 30, req: 5, impl: 0.5, laMan: 0.3, lrMan: 2, laManUp: 0.3, lrManUp: 2, r001: 32, hs: 0.05, avail: 0.01, lpolMan: 0.3, tilt: 5, ar1: 1.5, ar2: 2, fup: 14, pup: 20, gtup: 50, gtrsat: 2 },
-    leo: { f: 8.2, h: 550, el: 20, lat: 47.6, lon: -122.2, satLon: -119, psi: 12, inc: 53, elMin: 10, p: 5, obo: 0, lfeed: 0, gt: 8, lp: 0.3, gtr: 25, bw: 100, rb: 150, req: 6, impl: 0.5, laMan: 0.3, lrMan: 0.2, laManUp: 0.3, lrManUp: 0.2, r001: 32, hs: 0.05, avail: 0.01, lpolMan: 0.3, tilt: 5, ar1: 1.5, ar2: 2, fup: 8.2, pup: 20, gtup: 50, gtrsat: 2 }
+    geo: { f: 12, h: 35786, el: 30, lat: 47.6, lon: -122.2, satLon: -119, psi: 8, inc: 53, elMin: 10, p: 100, obo: 0, lfeed: 0, gt: 30, lp: 0.5, gtr: 15, gr: 35, bw: 36, rb: 30, req: 5, impl: 0.5, laMan: 0.3, lrMan: 2, laManUp: 0.3, lrManUp: 2, r001: 32, hs: 0.05, avail: 0.01, lpolMan: 0.3, tilt: 5, ar1: 1.5, ar2: 2, fup: 14, pup: 20, gtup: 50, gtrsat: 2 },
+    leo: { f: 8.2, h: 550, el: 20, lat: 47.6, lon: -122.2, satLon: -119, psi: 12, inc: 53, elMin: 10, p: 5, obo: 0, lfeed: 0, gt: 8, lp: 0.3, gtr: 25, gr: 45, bw: 100, rb: 150, req: 6, impl: 0.5, laMan: 0.3, lrMan: 0.2, laManUp: 0.3, lrManUp: 0.2, r001: 32, hs: 0.05, avail: 0.01, lpolMan: 0.3, tilt: 5, ar1: 1.5, ar2: 2, fup: 8.2, pup: 20, gtup: 50, gtrsat: 2 }
   };
 
   function rowInput(id, label, sym, unit, note, value) {
@@ -165,7 +169,10 @@
     rowOut("lpol", "Polarization loss", "Lpol", "dB", "Helper or manual") +
     rowOut("loss", "Total losses", "Ltot", "dB", "Sum of the loss terms") +
     "<tr class='grp'><td colspan='5'>Receiver and signal</td></tr>" +
-    rowInput("gtr", "Receiver figure of merit", "G/T", "dB/K", "", 15) +
+    rowInput("gtr", "Clear-sky receiver figure of merit", "G/T", "dB/K", "Clear-sky value. Rain lowers the G/T used in C/N0.", 15) +
+    rowInput("gr", "Receive antenna gain", "Gr", "dBi", "Used with clear-sky G/T to recover system temperature", 35) +
+    rowOut("gtrain", "Rain G/T", "G/T rain", "dB/K", "Clear-sky G/T after the rain sky-noise rise") +
+    rowOut("tsky", "Rain sky temperature", "Tsky", "K", "Clear-sky brightness cascaded with rain attenuation") +
     "<tr><td>Boltzmann constant</td><td class='sym'>10 log10 k</td><td class='num'><span id='o_k'>−228.6</span></td><td class='unit'>dBW/K/Hz</td><td class='note'>Fixed constant, 1.380649e−23 J/K</td></tr>" +
     rowInput("bw", "Bandwidth", "B", "MHz", "Noise bandwidth", 36) +
     rowInput("rb", "Data rate", "Rb", "Mbit/s", "Information bit rate", 30) +
@@ -183,7 +190,8 @@
     rowInput("lrManUp", "Manual uplink rain loss", "Lrain,up", "dB", "Used only in manual bent-pipe mode", 2) +
     rowInput("r001", "Rain rate R0.01", "R0.01", "mm/h", "Exceeded 0.01% of an average year; 0 gives 0 dB rain loss", 32) +
     rowInput("hs", "Station height", "hs", "km", "Above mean sea level", 0.05) +
-    rowInput("hRain", "Rain height", "hR", "km", "Optional. Leave blank to use the latitude approximation", "") +
+    rowInput("hRain", "Rain height", "hR", "km", "Optional. Leave blank to use the ITU-R P.839-4 map", "") +
+    rowOut("hRused", "Rain height used", "hR", "km", "P.839-4 map, or the manual override") +
     rowInput("avail", "Annual exceedance", "p", "%", "Percentage of an average year the rain fade is exceeded; availability = 100 − p", 0.01) +
     rowSelect("polrf", "RF polarization for rain", "—", "<option value='c'>Circular</option><option value='h'>Horizontal</option><option value='v'>Vertical</option>", "ITU-R P.838 tilt") +
     rowSelect("modcod", "MODCOD", "—", modOpts, "Public thresholds; manual keeps typed Eb/N0") +
@@ -234,7 +242,7 @@
   function rainOpts(el, f) {
     var opts = {
       fGHz: f, elDeg: el, rainRate001: num("r001"), stationHeightKm: num("hs"),
-      latDeg: num("lat"), percent: num("avail"), pol: $("polrf").value
+      latDeg: num("lat"), lonDeg: num("lon"), percent: num("avail"), pol: $("polrf").value
     };
     var hR = rainHeightOpt();
     if (hR != null) opts.rainHeightKm = hR;
@@ -295,7 +303,14 @@
     var eirp = RF.eirpDbw(num("p"), num("gt"), num("obo"), num("lfeed"));
     var fspl = RF.fsplDb(range, f * 1000);
     var loss = fspl + ls.la + ls.lr + num("lp") + ls.lpol;
-    var cn0 = eirp - loss + num("gtr") - RF.K_DB;
+    var tClear = RF.skyNoiseK(ls.la, 275, 2.73);
+    var tsysClear = Math.pow(10, (num("gr") - num("gtr")) / 10);
+    var rainNoise = RF.rainGt({
+      gtClearDbK: num("gtr"), tsysClearK: tsysClear, tClearK: tClear,
+      rainAttenDb: ls.lr, tmrK: 275, spill: 0
+    });
+    var gtUsed = rainNoise ? rainNoise.gtRainDbK : NaN;
+    var cn0 = eirp - loss + gtUsed - RF.K_DB;
     var cn0up = NaN, cn0tot = cn0, laUp = NaN, lrUp = NaN;
     if ($("bent").value === "on") {
       var up = uplinkLosses(el);
@@ -309,7 +324,9 @@
     var ebn0 = cn0tot - 10 * Math.log10(rb);
     var cn = cn0tot - 10 * Math.log10(bw);
     var req = required();
-    return { eirp: eirp, fspl: fspl, la: ls.la, lr: ls.lr, lpol: ls.lpol, zen: ls.zen, laUp: laUp, lrUp: lrUp, loss: loss, cn0: cn0, cn0up: cn0up, cn0tot: cn0tot, ebn0: ebn0, cn: cn, req: req, margin: ebn0 - req, d: range, warn: ls.warn };
+    var hR = rainHeightOpt();
+    if (hR == null) hR = RF.rainHeightKm(num("lat"), num("lon"));
+    return { eirp: eirp, fspl: fspl, la: ls.la, lr: ls.lr, lpol: ls.lpol, zen: ls.zen, laUp: laUp, lrUp: lrUp, loss: loss, cn0: cn0, cn0up: cn0up, cn0tot: cn0tot, ebn0: ebn0, cn: cn, req: req, margin: ebn0 - req, d: range, warn: ls.warn, gtUsed: gtUsed, tSky: rainNoise ? rainNoise.tRainK : NaN, hR: hR };
   }
 
   function mark(id, message) {
@@ -334,7 +351,7 @@
   }
 
   function validate() {
-    var ids = ["f", "h", "el", "p", "gt", "lp", "gtr", "bw", "rb", "lat", "lon", "satLon", "psi", "elMin", "obo", "lfeed", "laMan", "lrMan", "laManUp", "lrManUp", "r001", "hs", "avail", "req", "impl", "lpolMan", "tilt", "ar1", "ar2", "fup", "pup", "gtup", "gtrsat", "inc"];
+    var ids = ["f", "h", "el", "p", "gt", "lp", "gtr", "gr", "bw", "rb", "lat", "lon", "satLon", "psi", "elMin", "obo", "lfeed", "laMan", "lrMan", "laManUp", "lrManUp", "r001", "hs", "avail", "req", "impl", "lpolMan", "tilt", "ar1", "ar2", "fup", "pup", "gtup", "gtrsat", "inc"];
     var ok = true;
     ids.forEach(function (id) {
       var v = num(id);
@@ -379,9 +396,9 @@
       need("r001", num("r001") >= 0, "Rain rate must be zero or greater.");
       need("avail", num("avail") >= 0.001 && num("avail") <= 5, "Annual exceedance must be from 0.001% to 5%.");
       need("f", num("f") >= 1 && num("f") <= 350, "Computed gas mode covers 1 to 350 GHz. Use manual allowances outside that range.");
-      if (num("f") > 55) { mark("f", "Computed rain mode covers 1 to 55 GHz. Use manual allowances above 55 GHz."); ok = false; }
+      if (num("f") > 55) { mark("f", "ITU-R P.618 slant-path rain is stated only up to 55 GHz. P.838 specific attenuation continues to 1000 GHz, but this calculator does not extend the slant-path fade above 55 GHz. Use a manual rain allowance."); ok = false; }
       if ($("bent").value === "on") {
-        need("fup", num("fup") >= 1 && num("fup") <= 55, "Computed uplink rain covers 1 to 55 GHz. Use manual allowances outside that range.");
+        need("fup", num("fup") >= 1 && num("fup") <= 55, "ITU-R P.618 uplink rain is stated only from 1 to 55 GHz. Use a manual uplink rain allowance outside that range.");
       }
     }
     var g = geometry();
@@ -552,7 +569,7 @@
       $("ms").className = "s no";
       $("mt").textContent = "The satellite is below the horizon at this pass time. Scrub back to the visible pass.";
       $("result").className = "result fail";
-      ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin", "reqo", "zen", "laUp", "lrUp", "cn0up", "cn0tot"].forEach(function (k) {
+      ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin", "reqo", "zen", "laUp", "lrUp", "cn0up", "cn0tot", "gtrain", "tsky", "hRused"].forEach(function (k) {
         if ($("o_" + k)) $("o_" + k).textContent = "—";
       });
       updateEarth(g);
@@ -567,8 +584,9 @@
       return;
     }
     last = { g: g, r: r };
-    ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin"].forEach(function (k) {
-      $("o_" + k).textContent = f2(r[k]);
+    ["d", "eirp", "fspl", "la", "lr", "lpol", "loss", "cn0", "ebn0", "cn", "margin", "gtrain", "tsky", "hRused"].forEach(function (k) {
+      var src = k === "gtrain" ? r.gtUsed : k === "tsky" ? r.tSky : k === "hRused" ? r.hR : r[k];
+      $("o_" + k).textContent = f2(src);
     });
     $("o_reqo").textContent = f2(r.req);
     $("o_zen").textContent = isFinite(r.zen) ? f2(r.zen) : "manual";

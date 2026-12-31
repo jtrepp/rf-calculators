@@ -123,7 +123,7 @@ check("gas outside 1-350 GHz is rejected", !isFinite(RF.gaseousApprox(0.5, 30).s
 
 function rain(f, el, p) {
   return RF.rainAttenP618({
-    fGHz: f, elDeg: el, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, percent: p == null ? 0.01 : p, pol: "c"
+    fGHz: f, elDeg: el, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, lonDeg: -122.2, percent: p == null ? 0.01 : p, pol: "c"
   });
 }
 check("rain attenuation increases as elevation decreases", rain(12, 10) > rain(12, 30), rain(12, 10) + " vs " + rain(12, 30));
@@ -134,18 +134,61 @@ near("P.838 alphaH at 12 GHz", RF.rainCoeffs(12, 0, "h").aH, 1.18247256, 1e-8);
 near("P.838 kV at 12 GHz", RF.rainCoeffs(12, 0, "v").kV, 0.02454833, 1e-8);
 near("P.838 alphaV at 12 GHz", RF.rainCoeffs(12, 0, "v").aV, 1.12159429, 1e-8);
 near("circular specific rain loss, 12 GHz, 25 mm/h", RF.specificRainDbPerKm(12, 25, 45, "c"), 0.985682, 1e-6);
-near("P.618 rain, 30 deg, p=0.01%", rain(12, 30, 0.01), 5.520577, 1e-5);
-near("P.618 rain, 1 deg, p=0.01%", rain(12, 1, 0.01), 39.096910, 1e-5);
-near("P.618 rain, 30 deg, p=0.1%", rain(12, 30, 0.1), 1.737207, 1e-5);
+near("P.839-4 isotherm at the north-pole grid point", RF.isothermHeightKm(90, 0), 2.096, 1e-12);
+near("P.839-4 isotherm at equator, longitude 0", RF.isothermHeightKm(0, 0), 4.566, 1e-12);
+near("P.839-4 west longitude matches the 0-360 map", RF.isothermHeightKm(47.6, -122.2), RF.isothermHeightKm(47.6, 237.8), 1e-12);
+near("P.839-4 rain height is isotherm plus 0.36 km", RF.rainHeightKm(47.6, -122.2), RF.isothermHeightKm(47.6, -122.2) + 0.36, 1e-12);
+check("rain height needs longitude when the map is used", !isFinite(RF.rainHeightKm(47.6)));
+near("P.618 rain, 30 deg, p=0.01%", rain(12, 30, 0.01), 4.390023, 1e-5);
+near("P.618 rain, 1 deg, p=0.01%", rain(12, 1, 0.01), 33.410696, 1e-5);
+near("P.618 rain, 30 deg, p=0.1%", rain(12, 30, 0.1), 1.349032, 1e-5);
 near("P.618 rain, zero rain rate", RF.rainAttenP618({
-  fGHz: 12, elDeg: 30, rainRate001: 0, stationHeightKm: 0.1, latDeg: 47.6, percent: 0.01, pol: "c"
+  fGHz: 12, elDeg: 30, rainRate001: 0, stationHeightKm: 0.1, latDeg: 47.6, lonDeg: -122.2, percent: 0.01, pol: "c"
 }), 0, 0);
 check("P.618 rejects exceedance below 0.001%", !isFinite(rain(12, 30, 0.0005)));
+check("P.618 accepts 55 GHz", isFinite(rain(55, 30, 0.01)));
 check("P.618 rejects frequency above 55 GHz", !isFinite(rain(60, 30, 0.01)));
-near("user rain height overrides the latitude approximation", RF.rainAttenP618({
-  fGHz: 12, elDeg: 30, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, percent: 0.01, pol: "c",
-  rainHeightKm: RF.rainHeightKm(47.6)
+check("P.618 does not clamp 60 GHz to the 55 GHz fade", rain(60, 30, 0.01) !== rain(55, 30, 0.01));
+check("P.838 specific attenuation remains defined at 60 GHz", RF.specificRainDbPerKm(60, 25, 30, "c") > 0);
+check("P.838 specific attenuation remains defined at 100 GHz", isFinite(RF.specificRainDbPerKm(100, 25, 30, "c")));
+near("user rain height overrides the P.839 map", RF.rainAttenP618({
+  fGHz: 12, elDeg: 30, rainRate001: 25, stationHeightKm: 0.1, latDeg: 47.6, lonDeg: -122.2, percent: 0.01, pol: "c",
+  rainHeightKm: RF.rainHeightKm(47.6, -122.2)
 }), rain(12, 30, 0.01), 1e-12);
+
+var tClear = RF.skyNoiseK(0.2, 275, 2.73);
+near("clear-sky noise with zero attenuation is the cosmic background", RF.skyNoiseK(0, 275, 2.73), 2.73, 1e-12);
+near("rain cascade matches the total-attenuation sky formula when Tm is shared",
+  RF.skyNoiseAfterRainK(tClear, 3, 275), RF.skyNoiseK(3.2, 275, 2.73), 1e-9);
+check("rain raises sky temperature", RF.skyNoiseAfterRainK(tClear, 3, 275) > tClear);
+var gtRain = RF.rainGt({ gtClearDbK: 15, tsysClearK: 100, tClearK: tClear, rainAttenDb: 3, tmrK: 275, spill: 0 });
+check("rain sky noise lowers G/T", gtRain.gtRainDbK < 15 && gtRain.penaltyDb > 0, JSON.stringify(gtRain));
+near("zero rain leaves G/T unchanged", RF.rainGt({ gtClearDbK: 15, tsysClearK: 100, tClearK: tClear, rainAttenDb: 0, tmrK: 275 }).gtRainDbK, 15, 1e-12);
+check("rain G/T penalty is not the rain fade in dB", Math.abs(gtRain.penaltyDb - 3) > 0.2, String(gtRain.penaltyDb));
+
+var siteVel = RF.stationVelEciKmS(0, 0, 0);
+near("equatorial station speed is omega times Earth radius", Math.hypot(siteVel[0], siteVel[1], siteVel[2]), RF.OMEGA_E * RF.RE, 1e-12);
+near("polar station speed is zero", Math.hypot.apply(null, RF.stationVelEciKmS(90, 0, 0)), 0, 1e-12);
+var geoA = Math.pow(RF.MU / (RF.OMEGA_E * RF.OMEGA_E), 1 / 3);
+near("GEO range rate vanishes when the station co-rotates", RF.leoRangeRateKmS({
+  hKm: geoA - RF.RE, latDeg: 0, lonDeg: 0, incDeg: 0, raanDeg: 0, u0Deg: 0, tSec: 120, earthRotation: true
+}), 0, 1e-9);
+var leoPass = RF.leoDopplerPass({
+  hKm: 550, latDeg: 47.6, incDeg: 53, emaxDeg: 60, maskDeg: 10, fHz: 8.2e9, direction: "ascending", earthRotation: true
+});
+var leoFrozen = RF.leoDopplerPass({
+  hKm: 550, latDeg: 47.6, incDeg: 53, emaxDeg: 60, maskDeg: 10, fHz: 8.2e9, direction: "ascending", earthRotation: false
+});
+check("rotating-Earth LEO pass reaches the requested peak elevation", leoPass && Math.abs(leoPass.peakEl - 60) < 0.02, leoPass && String(leoPass.peakEl));
+check("Earth rotation changes LEO Doppler", leoPass && leoFrozen && Math.abs(leoPass.samples[0].dopplerHz - leoFrozen.samples[0].dopplerHz) > 1000,
+  leoPass && leoFrozen && (leoPass.samples[0].dopplerHz + " vs " + leoFrozen.samples[0].dopplerHz));
+var sample = leoPass.samples[40];
+var geom = { hKm: 550, latDeg: 47.6, lonDeg: 0, incDeg: 53, raanDeg: leoPass.raanDeg, u0Deg: leoPass.u0Deg, earthRotation: true };
+var dt = 0.05;
+var rdNum = (RF.leoLookAt(geom, sample.tAbs + dt).range - RF.leoLookAt(geom, sample.tAbs - dt).range) / (2 * dt);
+near("range rate matches the derivative of range", sample.rangeRate, rdNum, 1e-6);
+check("approaching LEO Doppler is positive", leoPass.samples[0].dopplerHz > 0);
+check("receding LEO Doppler is negative", leoPass.samples[leoPass.samples.length - 1].dopplerHz < 0);
 
 near("LEO overhead range equals altitude", RF.leoLook(550, 0).range, 550, 1e-9);
 near("LEO overhead elevation", RF.leoLook(550, 0).el, 90, 1e-9);
@@ -181,6 +224,12 @@ check("GEO preset writes manual atmospheric allowance", /geo:\s*\{[^}]*laMan:\s*
 check("LEO preset writes 0.2 dB rain allowance", /leo:\s*\{[^}]*lrMan:\s*0\.2/.test(html));
 check("link budget labels annual exceedance", html.indexOf("Annual exceedance") >= 0);
 check("uplink atmosphere is computed at the uplink frequency", html.indexOf("rainOpts(el, f)") >= 0 && html.indexOf("num(\"fup\")") >= 0);
+check("link budget states the 55 GHz P.618 limit", html.indexOf("up to 55 GHz") >= 0 && html.indexOf("does not clamp") >= 0);
+check("link budget uses rain-degraded G/T", html.indexOf("rainGt") >= 0 && html.indexOf("lonDeg: num(\"lon\")") >= 0);
+var gtHtml = fs.readFileSync(path.join(root, "../gt-noise.html"), "utf8");
+check("G/T page cascades rain sky noise", gtHtml.indexOf("skyNoiseAfterRainK") >= 0 && gtHtml.indexOf("Rain emission contribution") >= 0);
+var dopHtml = fs.readFileSync(path.join(root, "../doppler.html"), "utf8");
+check("Doppler page uses Earth-rotation relative velocity", dopHtml.indexOf("leoDopplerPass") >= 0 && dopHtml.indexOf("Earth rotation") >= 0);
 
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);

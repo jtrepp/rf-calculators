@@ -18,6 +18,7 @@ Each page lists its equations, assumptions, and references. All calculations use
 
 - Shared math in `js/rf-math.js`, covered by `node tests/run-tests.mjs`.
 - Link budget geometry from station coordinates, approximate gaseous attenuation, ITU-R P.618 rain fade, public DVB-S2 thresholds, and margin and rain-availability charts.
+- Rain height from the official ITU-R P.839-4 map. P.618 slant-path rain is limited to 55 GHz; P.838 specific attenuation is documented through 1000 GHz. Rain lowers G/T through sky noise, separately from rain path loss. LEO Doppler includes Earth rotation.
 - 3D Earth view on the link budget, with a LEO time scrubber.
 - Landing globe, dark mode, a persisted “Explain like I’m a PM” toggle, shareable URL state, and copy buttons.
 - Equations on the updated calculator pages are typeset with vendored KaTeX.
