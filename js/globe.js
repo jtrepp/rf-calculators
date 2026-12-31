@@ -86,11 +86,19 @@
     scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.16, 128, 96).scale(-1, 1, 1), air));
   }
 
+  function webglAvailable() {
+    try {
+      var probe = document.createElement("canvas");
+      return !!(probe.getContext("webgl") || probe.getContext("experimental-webgl") || probe.getContext("webgl2"));
+    } catch (e) { return false; }
+  }
+
   function mount(canvas) {
-    if (!root.THREE) return null;
+    if (!root.THREE || !webglAvailable()) return null;
     var renderer;
     try { renderer = new THREE.WebGLRenderer({canvas: canvas, antialias: true, alpha: true}); }
     catch (e) { return null; }
+    if (!renderer.getContext()) return null;
     var camera = new THREE.PerspectiveCamera(4, 1, 0.5, 200);
     var scene = new THREE.Scene();
     earth(scene);

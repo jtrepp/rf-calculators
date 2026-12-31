@@ -37,12 +37,13 @@
 <div class="table-wrap"><table class="lb"><thead><tr><th>Parameter</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="geomBody"></tbody></table></div>
 
 <h2><span>2</span>Earth view</h2>
-<p class="cap">Drag to orbit, scroll or pinch to zoom. The gold arc measures elevation above the local horizon. High links are shortened for display; range and coverage use the true satellite position.</p>
+<p class="cap">Drag to orbit, scroll or pinch to zoom. The gold arc measures elevation above the local horizon. The gold cone is the station elevation mask. High links are shortened for display; range and coverage use the true satellite position.</p>
 <div class="view3d earth-panel">
 <div id="earthHud">Earth view</div>
 <div class="earth-sky"><canvas id="earth" aria-label="3D Earth view of the station and satellite"></canvas>
 <button type="button" id="earthReset">Reset view</button>
 </div>
+<p class="webgl-fallback" id="earthFallback" hidden>WebGL is unavailable. A 2D Earth view is shown. The budget numbers still calculate.</p>
 <div class="controls-row" id="leoBar">
 <button type="button" class="b" id="leoGeomBtn">Use LEO geometry</button>
 <button type="button" class="b" id="playBtn">Play</button>
@@ -696,6 +697,7 @@
   try { earth = window.RFEarth ? RFEarth.mount($("earth"), $("earthHud")) : null; }
   catch (err) { earth = null; $("earthHud").textContent = "The Earth view could not start. The budget numbers still calculate."; }
   if (!earth) $("earthHud").textContent = "The Earth view needs WebGL. The budget numbers still calculate.";
+  else if (earth.fallback && $("earthFallback")) $("earthFallback").hidden = false;
   if (earth) {
     $("earthReset").addEventListener("click", earth.reset);
     var reduced = matchMedia("(prefers-reduced-motion: reduce)");

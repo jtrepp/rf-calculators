@@ -83,43 +83,44 @@ figure svg,figure canvas.plot{width:100%;height:auto;display:block;border:1px so
 .view3d{position:relative;border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:#071018;min-height:320px}
 .view3d canvas{display:block;width:100%;height:420px}
 .view3d .hud{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:4px;font:.78rem var(--sans);color:#f4f7fb;text-shadow:0 1px 2px #000;pointer-events:none}
-.earth-panel{background:#0d1b30;color:#e8f4ff}
+.earth-panel{background:#0d1b30;color:#e8f4ff;max-width:100%}
 .earth-sky{position:relative;background:radial-gradient(ellipse at 38% 46%,#102d53,#050e1d 78%)}
-#earth{height:clamp(380px,37vw,454px);cursor:grab}
-#earth:active,#pattern3d:active{cursor:grabbing}
-#earthHud{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 22px;font:.81rem var(--sans);color:#b5c9df;border-bottom:1px solid #27374e}
-#earthHud b{font:500 1rem var(--mono);margin-left:8px;color:white}
-#earthHud span:last-child{color:#79eab1}
-#earthReset,#leoBar .b{border:1px solid #435774;background:#122641!important;color:#e2efff;border-radius:7px;font:.85rem var(--sans);cursor:pointer}
-#earthReset{position:absolute;right:12px;bottom:12px;padding:10px 14px}
-#earthReset:hover,#leoBar .b:hover{background:#254064!important}
+#earth,.earth-canvas{height:clamp(380px,37vw,454px);cursor:grab;touch-action:none}
+#earth:active,.earth-canvas:active,#pattern3d:active{cursor:grabbing}
+#earthHud,.earth-hud{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 22px;font:.81rem var(--sans);color:#b5c9df;border-bottom:1px solid #27374e}
+#earthHud b,.earth-hud b{font:500 1rem var(--mono);margin-left:8px;color:white}
+#earthHud span:last-child,.earth-hud span:last-child{color:#79eab1}
+#earthReset,.earth-reset,#leoBar .b,.earth-bar .b{border:1px solid #435774;background:#122641!important;color:#e2efff;border-radius:7px;font:.85rem var(--sans);cursor:pointer}
+#earthReset,.earth-reset{position:absolute;right:12px;bottom:12px;padding:10px 14px}
+#earthReset:hover,.earth-reset:hover,#leoBar .b:hover,.earth-bar .b:hover{background:#254064!important}
 .earth-panel :focus-visible{outline-color:#a3defe}
-#leoBar{padding:12px 18px;margin:0;border-top:1px solid #27374e;gap:14px}
-#leoBar #playBtn{background:#a3dfff!important;border-color:transparent;color:#092140;font-weight:600;min-width:74px}
-#leoBar #playBtn:hover{background:white!important}
-#leoBar label[for=scrub]{flex:1 1 180px}
-#leoBar input[type=range]{accent-color:#82d4ff;min-width:0;cursor:pointer;width:100%;background:transparent!important}
-#leoBar #speed{width:100px}
-#scrubRead,#speedRead{font:.83rem var(--mono);color:#e1efff;white-space:nowrap}
+#leoBar,.earth-bar{padding:12px 18px;margin:0;border-top:1px solid #27374e;gap:14px}
+#leoBar #playBtn,.earth-bar .play{background:#a3dfff!important;border-color:transparent;color:#092140;font-weight:600;min-width:74px}
+#leoBar #playBtn:hover,.earth-bar .play:hover{background:white!important}
+#leoBar label[for=scrub],.earth-bar label.scrub{flex:1 1 180px}
+#leoBar input[type=range],.earth-bar input[type=range]{accent-color:#82d4ff;min-width:0;cursor:pointer;width:100%;background:transparent!important}
+#leoBar #speed,.earth-bar .speed{width:100px}
+#scrubRead,#speedRead,.earth-bar .readout{font:.83rem var(--mono);color:#e1efff;white-space:nowrap}
 #scrubRead{min-width:10ch}
 #speedRead{min-width:3ch}
+.earth-panel .webgl-fallback{margin:0;border-top:1px solid #27374e}
 @media(prefers-reduced-motion:reduce){
   #leoBar label[for=speed]{display:none}
 }
 @media(max-width:960px){
-  #earthHud{padding:12px;gap:10px;flex-wrap:wrap}
-  #earthHud b{display:block;margin:4px 0 0;font-size:.9rem}
-  #leoBar{padding:10px 12px;gap:4px 10px}
-  #leoBar label[for=scrub]{order:2;flex-basis:60%}
-  #scrubRead{order:3}
+  #earthHud,.earth-hud{padding:12px;gap:10px;flex-wrap:wrap}
+  #earthHud b,.earth-hud b{display:block;margin:4px 0 0;font-size:.9rem}
+  #leoBar,.earth-bar{padding:10px 12px;gap:4px 10px}
+  #leoBar label[for=scrub],.earth-bar label.scrub{order:2;flex-basis:60%}
+  #scrubRead,.earth-bar .readout{order:3}
 }
 @media(max-width:680px){
-  #earthHud span:last-child{width:100%}
-  #earthHud b{font-size:.84rem}
-  #earth{height:400px}
-  #leoBar label[for=speed]{flex:1 1 160px}
-  #leoBar #speed{width:100%}
-  #leoBar label[for=scrub]{flex-basis:65%}
+  #earthHud span:last-child,.earth-hud span:last-child{width:100%}
+  #earthHud b,.earth-hud b{font-size:.84rem}
+  #earth,.earth-canvas,.view3d canvas.earth-canvas{height:400px}
+  #leoBar label[for=speed],.earth-bar label.speed-label{flex:1 1 160px}
+  #leoBar #speed,.earth-bar .speed{width:100%}
+  #leoBar label[for=scrub],.earth-bar label.scrub{flex-basis:65%}
 }
 .read{font:.85rem var(--mono);min-height:1.4em;margin-top:6px;color:var(--ink)}
 .eq{display:grid;grid-template-columns:1fr 50px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--rule2);max-width:900px}
@@ -180,6 +181,7 @@ img,video,canvas,svg{max-width:100%}
   h1{font-size:1.7rem}
   .lb td.note,.lb th.note,.lb td.sym,.lb th.sym{display:none}
   .view3d canvas{height:320px}
+  .view3d canvas.earth-canvas,.view3d #earth{height:360px}
   .hero-inner{text-align:center;padding:30px 16px 20px;gap:8px}
   .hero .kicker{font-size:.67rem;letter-spacing:.09em;margin-bottom:12px}
   .hero h1{font-size:clamp(2.1rem,8.9vw,3rem);margin:auto;max-width:18ch}
