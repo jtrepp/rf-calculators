@@ -1288,6 +1288,85 @@
     return { el: el, az: azimuthFromEnu(dot(rho, east), dot(rho, north), range), range: range };
   }
 
+  /* Distance between two ECEF points, km. */
+  function slantRangeEcefKm(a, b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  }
+
+  /* Unit look direction in ECEF. Azimuth is degrees from north, clockwise. */
+  function lookDirectionEcef(latDeg, lonDeg, elDeg, azDeg) {
+    var lat = latDeg * D2R, lon = lonDeg * D2R;
+    var el = elDeg * D2R, az = (azDeg || 0) * D2R;
+    var up = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    var east = [-Math.sin(lon), Math.cos(lon), 0];
+    var north = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
+    var ce = Math.cos(el), se = Math.sin(el);
+    var hx = north[0] * Math.cos(az) + east[0] * Math.sin(az);
+    var hy = north[1] * Math.cos(az) + east[1] * Math.sin(az);
+    var hz = north[2] * Math.cos(az) + east[2] * Math.sin(az);
+    return [hx * ce + up[0] * se, hy * ce + up[1] * se, hz * ce + up[2] * se];
+  }
+
+  /* Far intersection of a ray with a sphere centred at the origin. */
+  function raySphereFarKm(origin, dir, radiusKm) {
+    var b = origin[0] * dir[0] + origin[1] * dir[1] + origin[2] * dir[2];
+    var c = origin[0] * origin[0] + origin[1] * origin[1] + origin[2] * origin[2] - radiusKm * radiusKm;
+    var disc = b * b - c;
+    if (!(disc >= 0)) return null;
+    var t = -b + Math.sqrt(disc);
+    if (!(t >= 0)) return null;
+    return [origin[0] + t * dir[0], origin[1] + t * dir[1], origin[2] + t * dir[2]];
+  }
+
+  /* Rotate an inertial position into ECEF. gmstRad is the Earth rotation angle. */
+  function inertialToEcef(pos, gmst) {
+    if (typeof gmst !== "number" || !isFinite(gmst)) return [pos[0], pos[1], pos[2]];
+    var cg = Math.cos(gmst), sg = Math.sin(gmst);
+    return [cg * pos[0] + sg * pos[1], -sg * pos[0] + cg * pos[1], pos[2]];
+  }
+
+  /* Closed circular-orbit track in ECEF at one Earth-rotation angle.
+     samples is the number of intervals; the last point repeats the first. */
+  function sampleOrbitTrackEcef(opts) {
+    var re = opts.re == null ? RE : opts.re;
+    var samples = opts.samples == null ? 180 : Math.max(8, Math.round(opts.samples));
+    var a = re + opts.hKm;
+    var inc = opts.incDeg * D2R;
+    var raan = opts.raanDeg * D2R;
+    var u0 = (opts.u0Deg || 0) * D2R;
+    var gmst = opts.gmstRad != null ? opts.gmstRad : gmstRad(opts.tSec || 0);
+    var pts = [], i;
+    for (i = 0; i <= samples; i++) {
+      pts.push(circularOrbitEcef(a, inc, raan, u0 + 2 * Math.PI * i / samples, gmst));
+    }
+    return pts;
+  }
+
+  /* Station elevation-mask cone: rays at maskDeg that meet the orbital shell.
+     Rim points therefore sit at altitude hKm and at the mask elevation. */
+  function elevationMaskCone(opts) {
+    var re = opts.re == null ? RE : opts.re;
+    var lat = opts.latDeg, lon = opts.lonDeg;
+    var mask = clamp(opts.maskDeg, 0, 90);
+    var h = opts.hKm;
+    var samples = opts.samples == null ? 72 : Math.max(8, Math.round(opts.samples));
+    var site = ecef(lat, lon, re);
+    var shell = re + h;
+    var rim = [], i, az, dir, hit, zenith;
+    if (mask >= 90 - 1e-9) {
+      zenith = ecef(lat, lon, shell);
+      for (i = 0; i <= samples; i++) rim.push([zenith[0], zenith[1], zenith[2]]);
+      return { site: site, rim: rim, maskDeg: mask, hKm: h, samples: samples };
+    }
+    for (i = 0; i <= samples; i++) {
+      az = 360 * i / samples;
+      dir = lookDirectionEcef(lat, lon, mask, az);
+      hit = raySphereFarKm(site, dir, shell);
+      rim.push(hit || ecef(lat, lon, shell));
+    }
+    return { site: site, rim: rim, maskDeg: mask, hKm: h, samples: samples };
+  }
+
   return {
     RE: RE, RE_RAIN: RE_RAIN, GEO_H: GEO_H, MU: MU, C_KM: C_KM, C_M: C_M, K_B: K_B, K_DB: K_DB,
     D2R: D2R, R2D: R2D, OMEGA_E: OMEGA_E, FSPL_K: FSPL_K,
@@ -1359,6 +1438,12 @@
     eirpDbw: eirpDbw,
     ecef: ecef,
     circularOrbitEcef: circularOrbitEcef,
-    lookFromSite: lookFromSite
+    lookFromSite: lookFromSite,
+    slantRangeEcefKm: slantRangeEcefKm,
+    lookDirectionEcef: lookDirectionEcef,
+    raySphereFarKm: raySphereFarKm,
+    inertialToEcef: inertialToEcef,
+    sampleOrbitTrackEcef: sampleOrbitTrackEcef,
+    elevationMaskCone: elevationMaskCone
   };
 });

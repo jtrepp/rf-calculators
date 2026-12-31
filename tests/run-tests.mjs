@@ -376,5 +376,77 @@ check("pointing error budget loads the shared pattern plot", pebHtml.indexOf("js
 check("pattern plot stays SVG and does not require WebGL", fs.readFileSync(path.join(root, "../js/pattern-plot.js"), "utf8").indexOf("WebGL") < 0);
 check("Doppler binds carrier and loop-bandwidth units", dopHtml.indexOf('canonical:"Hz"') >= 0 && dopHtml.indexOf('canonical:"GHz"') >= 0);
 
+var track = RF.sampleOrbitTrackEcef({ hKm: 550, incDeg: 53, raanDeg: 12, tSec: 0, samples: 180 });
+check("orbit track sample count includes the closing point", track.length === 181, "length=" + track.length);
+var trackR = Math.hypot(track[0][0], track[0][1], track[0][2]);
+near("orbit track radius equals Earth radius plus altitude", trackR, RF.RE + 550, 1e-9);
+var track0 = RF.circularOrbitEcef(RF.RE + 550, 53 * Math.PI / 180, 12 * Math.PI / 180, 0, RF.gmstRad(0));
+near("orbit track starts on the circular-orbit position, x", track[0][0], track0[0], 1e-9);
+near("orbit track starts on the circular-orbit position, y", track[0][1], track0[1], 1e-9);
+near("orbit track starts on the circular-orbit position, z", track[0][2], track0[2], 1e-9);
+near("orbit track closes in x", track[track.length - 1][0], track[0][0], 1e-9);
+near("orbit track closes in y", track[track.length - 1][1], track[0][1], 1e-9);
+near("orbit track closes in z", track[track.length - 1][2], track[0][2], 1e-9);
+var trackLater = RF.sampleOrbitTrackEcef({ hKm: 550, incDeg: 53, raanDeg: 12, tSec: 736, samples: 180 });
+check("Earth rotation moves the ECEF orbit track",
+  Math.hypot(trackLater[0][0] - track[0][0], trackLater[0][1] - track[0][1]) > 1,
+  trackLater[0][0] + " vs " + track[0][0]);
+var trackRadiiOk = track.every(function (p) {
+  return Math.abs(Math.hypot(p[0], p[1], p[2]) - (RF.RE + 550)) < 1e-8;
+});
+check("every orbit-track sample stays on the orbital shell", trackRadiiOk);
+
+var cone = RF.elevationMaskCone({ latDeg: 40, lonDeg: -105, maskDeg: 10, hKm: 550, samples: 72 });
+check("mask cone rim includes the closing sample", cone.rim.length === 73, "length=" + cone.rim.length);
+var rimLook = RF.lookFromSite(40, -105, cone.rim[0]);
+near("mask cone rim elevation equals the mask", rimLook.el, 10, 1e-6);
+near("mask cone rim altitude equals the orbital shell",
+  Math.hypot(cone.rim[0][0], cone.rim[0][1], cone.rim[0][2]), RF.RE + 550, 1e-6);
+var rimOk = cone.rim.every(function (p) {
+  var look = RF.lookFromSite(40, -105, p);
+  return Math.abs(look.el - 10) < 1e-5 && Math.abs(Math.hypot(p[0], p[1], p[2]) - (RF.RE + 550)) < 1e-5;
+});
+check("every mask-cone rim point is at the mask and the orbital shell", rimOk);
+var coneHigh = RF.elevationMaskCone({ latDeg: 40, lonDeg: -105, maskDeg: 40, hKm: 550, samples: 36 });
+var coneLow = RF.elevationMaskCone({ latDeg: 40, lonDeg: -105, maskDeg: 10, hKm: 550, samples: 36 });
+var highRange = RF.slantRangeEcefKm(coneHigh.site, coneHigh.rim[0]);
+var lowRange = RF.slantRangeEcefKm(coneLow.site, coneLow.rim[0]);
+check("raising the elevation mask shortens the mask-cone slant range", highRange < lowRange, highRange + " vs " + lowRange);
+near("mask-cone slant range matches the spherical-Earth formula", lowRange, RF.slantRangeKm(550, 10), 1e-6);
+var zenithCone = RF.elevationMaskCone({ latDeg: 40, lonDeg: -105, maskDeg: 90, hKm: 550, samples: 16 });
+near("90 deg mask cone collapses to the zenith range", RF.slantRangeEcefKm(zenithCone.site, zenithCone.rim[0]), 550, 1e-9);
+near("90 deg mask cone rim elevation", RF.lookFromSite(40, -105, zenithCone.rim[0]).el, 90, 1e-9);
+
+var siteEcef = RF.ecef(47.6, -122.2, RF.RE);
+var satEcef = RF.circularOrbitEcef(RF.RE + 550, 53 * Math.PI / 180, 0, 0.4, RF.gmstRad(0));
+var siteLook = RF.lookFromSite(47.6, -122.2, satEcef);
+near("ECEF slant range matches look-from-site range", RF.slantRangeEcefKm(siteEcef, satEcef), siteLook.range, 1e-9);
+near("ECEF slant range matches the elevation formula", RF.slantRangeKm(550, siteLook.el), siteLook.range, 1e-6);
+var zenithDir = RF.lookDirectionEcef(47.6, -122.2, 90, 0);
+near("zenith look direction is the local up vector, x", zenithDir[0], siteEcef[0] / RF.RE, 1e-12);
+near("zenith look direction is the local up vector, y", zenithDir[1], siteEcef[1] / RF.RE, 1e-12);
+near("zenith look direction is the local up vector, z", zenithDir[2], siteEcef[2] / RF.RE, 1e-12);
+var inertial = RF.circularOrbitEcef(RF.RE + 550, 53 * Math.PI / 180, 0, 0.4);
+var rotated = RF.inertialToEcef(inertial, RF.gmstRad(736));
+near("inertial-to-ECEF matches circularOrbitEcef x", rotated[0], satRot[0], 1e-9);
+near("inertial-to-ECEF matches circularOrbitEcef y", rotated[1], satRot[1], 1e-9);
+
+var passHtml = fs.readFileSync(path.join(root, "../pass-planner.html"), "utf8");
+check("pass planner keeps the 2D ground track", passHtml.indexOf('id="map"') >= 0);
+check("pass planner hosts the shared Earth view", passHtml.indexOf('id="passGlobe"') >= 0 && passHtml.indexOf("js/globe-loader.js") >= 0);
+check("Doppler hosts the shared Earth view", dopHtml.indexOf('id="dopplerGlobe"') >= 0 && dopHtml.indexOf("js/globe-loader.js") >= 0);
+check("link budget still hosts the Earth view", lbHtml.indexOf('id="earth"') >= 0 && lbHtml.indexOf("js/earth-view.js") >= 0);
+check("link budget keeps a WebGL fallback note", lbHtml.indexOf('id="earthFallback"') >= 0);
+check("shared Earth view draws the elevation mask cone",
+  fs.readFileSync(path.join(root, "../js/earth-view.js"), "utf8").indexOf("elevationMaskCone") >= 0);
+var earthViewSrc = fs.readFileSync(path.join(root, "../js/earth-view.js"), "utf8");
+check("link-budget Earth view draws a GEO arc or LEO orbit",
+  earthViewSrc.indexOf("linkOrbitEcef") >= 0 && earthViewSrc.indexOf("sampleGeoArcEcef") >= 0);
+check("pass planner globe panel has play and time controls",
+  passHtml.indexOf('id="passGlobePlay"') >= 0 && passHtml.indexOf('id="passGlobeScrub"') >= 0);
+check("pass planner globe controls stay tied to the selected-pass clock",
+  fs.readFileSync(path.join(root, "../js/orbit-globe.js"), "utf8").indexOf("passGlobeScrub") >= 0 &&
+  fs.readFileSync(path.join(root, "../js/orbit-globe.js"), "utf8").indexOf("scrubPass") >= 0);
+
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);
