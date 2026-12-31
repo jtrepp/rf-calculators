@@ -29,7 +29,7 @@ Inspiration, from public screenshots and documentation only: Ansys STK (3D scena
 
 | Rank | Finding | Plan |
 |---|---|---|
-| B1 | The landing page is a list of links. There is no visual hook, and nothing tells a PM or recruiter what the tools do in plain English. | Striking landing hero: live 3D globe with a LEO constellation, ground stations, and a steerable beam; one-line plain-English description per tool; an "Explain like I'm a PM" toggle that swaps in plain-language explanations while full engineering depth stays one click away. |
+| B1 | The landing page is a list of links. There is no visual hook, and nothing tells a new visitor what the tools do in plain English. | Striking landing hero: live 3D globe with a LEO constellation, ground stations, and a steerable beam; one-line plain-English description per tool; a **Key takeaways** toggle that swaps in plain-language summaries while full engineering depth stays one click away. |
 | B2 | No 3D Earth view tied to the link budget. The pointing simulator has an Earth view of one pass, but the link budget geometry is numbers only. | 3D Earth view on the link budget: ground station, GEO or LEO satellite, slant-range line, elevation angle arc, coverage footprint, live-linked to inputs. |
 | B3 | Antenna patterns are 2-D cuts only. No polar or 3D pattern, no visual of beam offset from pointing error. | Animated 3D/polar radiation pattern for the circular aperture and a steered planar array, updating with diameter, frequency and scan angle; main lobe, -3 dB beamwidth, sidelobes, scan loss; pointing-error visual with beam offset and resulting loss. |
 | B4 | Pass playback exists in the pointing simulator, but the pass planner has no timeline scrubber. | Time scrubber on the pass planner and the Earth view, with play/pause and speed. |
@@ -45,7 +45,7 @@ Inspiration, from public screenshots and documentation only: Ansys STK (3D scena
 ## Build order
 
 1. Shared, tested math module (A12) and the link-budget correctness fixes (A1-A7).
-2. Landing hero, PM toggle, theme, and responsive shell (B1, B6, B7).
+2. Landing hero, Key takeaways toggle, theme, and responsive shell (B1, B6, B7).
 3. 3D Earth view linked to the link budget, with scrubber (B2, B4).
 4. Antenna 3D/polar patterns, planar array, pointing-error visual (B3, A9, A10).
 5. Charts: margin vs elevation, rain fade vs availability, gain vs frequency.
