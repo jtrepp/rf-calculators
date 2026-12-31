@@ -20,7 +20,7 @@ Each page lists its equations, assumptions, and references. All calculations use
 - Link budget geometry from station coordinates, approximate gaseous attenuation, ITU-R P.618 rain fade, public DVB-S2 thresholds, and margin and rain-availability charts.
 - Rain height from the official ITU-R P.839-4 map. P.618 slant-path rain is limited to 55 GHz; P.838 specific attenuation is documented through 1000 GHz. Rain lowers G/T through sky noise, separately from rain path loss. LEO Doppler includes Earth rotation.
 - 3D Earth view on the link budget, pass planner, and Doppler pages, with orbit track, elevation-mask cone, slant range, and a time scrubber. The link-budget globe also draws the equivalent-aperture −3 dB beam and boresight from the gain and frequency inputs. A day/night terminator is drawn on the shared globe. A 2D view is shown when WebGL is unavailable.
-- Landing globe, dark mode, a persisted “Explain like I’m a PM” toggle, shareable URL state, and copy buttons.
+- Landing globe, dark mode, a persisted **Key takeaways** toggle (plain-language summaries), shareable URL state, and copy buttons.
 - Equations on the updated calculator pages are typeset with vendored KaTeX.
 - Unit selectors on the calculator pages convert frequency, length, power, and ratios for display. Calculations stay in the original units, and older shared links keep those defaults.
 

@@ -1,7 +1,10 @@
-/* Site chrome: theme, plain-language toggle, URL state, copy buttons, validation, KaTeX. */
+/* Site chrome: theme, key-takeaways toggle, URL state, copy buttons, validation, KaTeX. */
 (function () {
   var THEME_KEY = "rf-theme";
-  var PM_KEY = "rf-pm-mode";
+  var TAKEAWAYS_KEY = "rf-takeaways-mode";
+  var TAKEAWAYS_KEY_LEGACY = "rf-pm-mode";
+  var TAKEAWAYS_PARAM = "takeaways";
+  var TAKEAWAYS_PARAM_LEGACY = "pm";
 
   function $(id) { return document.getElementById(id); }
 
@@ -19,12 +22,42 @@
       btn.textContent = dark ? "Light mode" : "Dark mode";
     }
   }
-  function applyPm(on) {
-    document.documentElement.classList.toggle("pm-on", !!on);
-    var btn = $("pmToggle");
+  function storedTakeaways() {
+    var v = null;
+    try {
+      v = localStorage.getItem(TAKEAWAYS_KEY);
+      if (v == null) v = localStorage.getItem(TAKEAWAYS_KEY_LEGACY);
+    } catch (e) {}
+    return v;
+  }
+
+  function takeawaysFromUrl() {
+    var q = new URLSearchParams(location.search);
+    if (q.has(TAKEAWAYS_PARAM)) return q.get(TAKEAWAYS_PARAM);
+    if (q.has(TAKEAWAYS_PARAM_LEGACY)) return q.get(TAKEAWAYS_PARAM_LEGACY);
+    return null;
+  }
+
+  function syncTakeawaysUrl(on) {
+    var q = new URLSearchParams(location.search);
+    q.delete(TAKEAWAYS_PARAM_LEGACY);
+    if (on) q.set(TAKEAWAYS_PARAM, "1");
+    else q.delete(TAKEAWAYS_PARAM);
+    var search = q.toString();
+    var next = location.pathname + (search ? "?" + search : "") + location.hash;
+    if (location.pathname + location.search + location.hash !== next) {
+      history.replaceState(null, "", next);
+    }
+  }
+
+  function applyTakeaways(on) {
+    document.documentElement.classList.toggle("takeaways-on", !!on);
+    var btn = $("takeawaysToggle");
     if (btn) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
-      btn.textContent = on ? "Engineering view" : "Explain like I'm a PM";
+      btn.textContent = on ? "Engineering view" : "Key takeaways";
+      btn.setAttribute("aria-label", on ? "Show engineering detail" : "Show key takeaways");
+      btn.title = on ? "Hide key takeaways and show engineering detail" : "Show a short plain-language summary";
     }
   }
 
@@ -36,12 +69,12 @@
     theme.id = "themeToggle";
     theme.className = "toolbtn";
     theme.setAttribute("aria-pressed", "false");
-    var pm = document.createElement("button");
-    pm.type = "button";
-    pm.id = "pmToggle";
-    pm.className = "toolbtn";
-    pm.setAttribute("aria-pressed", "false");
-    nav.appendChild(pm);
+    var takeaways = document.createElement("button");
+    takeaways.type = "button";
+    takeaways.id = "takeawaysToggle";
+    takeaways.className = "toolbtn";
+    takeaways.setAttribute("aria-pressed", "false");
+    nav.appendChild(takeaways);
     nav.appendChild(theme);
     theme.addEventListener("click", function () {
       var cur = document.documentElement.getAttribute("data-theme");
@@ -50,10 +83,11 @@
       try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
       applyTheme(next);
     });
-    pm.addEventListener("click", function () {
-      var on = !document.documentElement.classList.contains("pm-on");
-      try { localStorage.setItem(PM_KEY, on ? "1" : "0"); } catch (e) {}
-      applyPm(on);
+    takeaways.addEventListener("click", function () {
+      var on = !document.documentElement.classList.contains("takeaways-on");
+      try { localStorage.setItem(TAKEAWAYS_KEY, on ? "1" : "0"); } catch (e) {}
+      applyTakeaways(on);
+      syncTakeawaysUrl(on);
     });
   }
 
@@ -231,6 +265,7 @@
     else main.insertBefore(bar, main.firstChild);
     $("copyLink").addEventListener("click", function () {
       writeHash();
+      syncTakeawaysUrl(document.documentElement.classList.contains("takeaways-on"));
       copyText(location.href, $("copyLink"));
     });
     $("copyResults").addEventListener("click", function () {
@@ -343,9 +378,10 @@
     ensureChrome();
     var theme = storedTheme();
     applyTheme(theme === "light" || theme === "dark" ? theme : null);
-    var pm = "0";
-    try { pm = localStorage.getItem(PM_KEY) || "0"; } catch (e) {}
-    applyPm(pm === "1");
+    var urlTakeaways = takeawaysFromUrl();
+    var takeawaysOn = urlTakeaways != null ? (urlTakeaways === "1" || urlTakeaways === "true") : storedTakeaways() === "1";
+    applyTakeaways(takeawaysOn);
+    syncTakeawaysUrl(takeawaysOn);
     wrapTables();
     ensureActions();
     renderKatex();

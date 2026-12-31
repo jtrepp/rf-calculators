@@ -135,8 +135,8 @@ footer div{padding:16px 24px 40px;font:.8rem var(--sans);color:var(--mut);displa
 .msg,.banner{display:none;margin:16px 0;padding:12px 16px;border:1px solid var(--bad);border-left:6px solid var(--bad);font:.95rem var(--sans);background:var(--card)}
 .msg.show,.banner.show{display:block}
 .hl{background:var(--bg2);border-left:3px solid var(--acc);padding:10px 14px;margin:12px 0;font:.9rem/1.5 var(--sans);max-width:920px;border-radius:0 8px 8px 0}
-.pm{display:none;background:color-mix(in srgb,var(--acc) 10%,var(--card));border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:12px 0;font:.95rem/1.5 var(--sans)}
-html.pm-on .pm{display:block}
+.takeaways{display:none;background:color-mix(in srgb,var(--acc) 10%,var(--card));border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:12px 0;font:.95rem/1.5 var(--sans)}
+html.takeaways-on .takeaways{display:block}
 .b{font:.85rem var(--sans);padding:8px 12px;min-height:40px;background:var(--card);color:var(--ink);border:1px solid var(--ink);border-radius:8px;cursor:pointer}
 .b:hover{background:var(--bg2)}
 .seg{display:inline-flex;border:1px solid var(--ink);border-radius:8px;overflow:hidden}

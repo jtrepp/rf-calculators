@@ -527,5 +527,20 @@ check("hero globe falls back to 2D without WebGL",
 check("pass planner has no antenna-gain beam input",
   passHtml.indexOf("dBi") < 0);
 
+var siteCss = fs.readFileSync(path.join(root, "../css/site.css"), "utf8");
+check("key takeaways use the takeaways CSS class", siteCss.indexOf("html.takeaways-on .takeaways{display:block}") >= 0);
+check("legacy pm-on CSS class is removed", siteCss.indexOf("pm-on") < 0);
+check("toggle label is Key takeaways", siteJs.indexOf("Key takeaways") >= 0);
+check("old Explain like I am a PM label is removed", siteJs.indexOf("Explain like I") < 0);
+check("takeaways toggle id is user-visible", siteJs.indexOf("takeawaysToggle") >= 0);
+check("takeaways localStorage key is rf-takeaways-mode", siteJs.indexOf("rf-takeaways-mode") >= 0);
+check("legacy rf-pm-mode localStorage is still read", siteJs.indexOf("TAKEAWAYS_KEY_LEGACY") >= 0 && siteJs.indexOf("rf-pm-mode") >= 0);
+check("takeaways share URL parameter is named takeaways", siteJs.indexOf('TAKEAWAYS_PARAM = "takeaways"') >= 0);
+check("legacy pm share URL parameter is still read", siteJs.indexOf('TAKEAWAYS_PARAM_LEGACY = "pm"') >= 0);
+var indexHtml = fs.readFileSync(path.join(root, "../index.html"), "utf8");
+check("index documents Key takeaways", indexHtml.indexOf("Key takeaways") >= 0 && indexHtml.indexOf("Explain like I") < 0);
+check("index key takeaways block uses takeaways class", indexHtml.indexOf('class="takeaways"') >= 0 && indexHtml.indexOf('class="pm"') < 0);
+check("antenna pattern key takeaways avoid playful wording", fs.readFileSync(path.join(root, "../antenna-pattern.html"), "utf8").indexOf("shout") < 0);
+
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);
