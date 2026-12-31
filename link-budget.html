@@ -424,7 +424,34 @@
     return ok ? g : null;
   }
 
-  function drawChart(svgId, pts, xlab, ylab, x0, x1, markX, markY, readId, logX) {
+  function outUnit(label, fallback) {
+    return window.RFUnits && RFUnits.outputUnit ? RFUnits.outputUnit(label, fallback) : fallback;
+  }
+  function convRatio(v, unit) {
+    if (!window.RFUnits || unit === "dB" || !isFinite(v)) return v;
+    var o = RFUnits.fromCanonical("ratio", v, "dB", unit);
+    return o == null ? v : o;
+  }
+  function fmtChartY(v, unit, span) {
+    if (!isFinite(v)) return "n/a";
+    if (unit === "dB") return v.toFixed(1);
+    if (window.RFUnits && RFUnits.formatChart) return RFUnits.formatChart(v, span);
+    var a = Math.abs(v);
+    if (a !== 0 && a >= 1e7) return v.toExponential(4);
+    if (a !== 0 && a < 1e-3) {
+      var d = Math.min(16, Math.max(4, Math.ceil(-Math.log10(a)) + 3));
+      var t = v.toFixed(d);
+      return t.indexOf(".") >= 0 ? t.replace(/0+$/, "").replace(/\.$/, "") : t;
+    }
+    return String(+Number(v).toPrecision(4));
+  }
+  function fmtHoverY(v, unit, span) {
+    if (!isFinite(v)) return "n/a";
+    if (unit === "dB") return v.toFixed(2);
+    return fmtChartY(v, unit, span);
+  }
+
+  function drawChart(svgId, pts, xlab, ylab, x0, x1, markX, markY, readId, logX, yUnit) {
     var s = $(svgId);
     while (s.firstChild) s.removeChild(s.firstChild);
     var W = 960, H = +s.getAttribute("viewBox").split(" ")[3], L = 70, R = 24, T = 20, B = 52;
@@ -445,7 +472,7 @@
     for (var i = 0; i <= 4; i++) {
       var yv = lo + (hi - lo) * i / 4;
       s.appendChild(el("line", { x1: L, x2: W - R, y1: Y(yv), y2: Y(yv), stroke: rule }));
-      s.appendChild(el("text", { x: L - 8, y: Y(yv) + 4, "text-anchor": "end", "font-size": 12, "font-family": "Menlo,Consolas,monospace", fill: mut }, yv.toFixed(1)));
+      s.appendChild(el("text", { x: L - 8, y: Y(yv) + 4, "text-anchor": "end", "font-size": 12, "font-family": "Menlo,Consolas,monospace", fill: mut }, fmtChartY(yv, yUnit || "dB", hi - lo)));
     }
     s.appendChild(el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "none", stroke: ink }));
     var d = "";
@@ -454,7 +481,7 @@
     if (isFinite(markX) && isFinite(markY)) s.appendChild(el("circle", { cx: X(markX), cy: Y(markY), r: 5, fill: "#1a4f8b" }));
     s.appendChild(el("text", { x: (L + W - R) / 2, y: H - 12, "text-anchor": "middle", "font-size": 13, fill: ink }, xlab));
     s.appendChild(el("text", { x: 16, y: (T + H - B) / 2, "text-anchor": "middle", "font-size": 13, fill: ink, transform: "rotate(-90 16 " + ((T + H - B) / 2) + ")" }, ylab));
-    s._pts = pts; s._x0 = x0; s._x1 = x1; s._L = L; s._R = R; s._W = W; s._read = readId; s._logX = !!logX;
+    s._pts = pts; s._x0 = x0; s._x1 = x1; s._L = L; s._R = R; s._W = W; s._read = readId; s._logX = !!logX; s._yUnit = yUnit || "dB"; s._ySpan = hi - lo;
   }
 
   function bindHover(svgId) {
@@ -466,7 +493,7 @@
       var x = s._logX ? Math.pow(10, Math.log10(s._x0) + frac * (Math.log10(s._x1) - Math.log10(s._x0))) : s._x0 + frac * (s._x1 - s._x0);
       var best = s._pts[0], bd = 1e99;
       s._pts.forEach(function (p) { var dd = Math.abs(p[0] - x); if (dd < bd) { bd = dd; best = p; } });
-      $(s._read).textContent = best[0].toPrecision(4) + "    " + best[1].toFixed(2);
+      $(s._read).textContent = best[0].toPrecision(4) + "    " + fmtHoverY(best[1], s._yUnit || "dB", s._ySpan);
     }
     s.addEventListener("mousemove", function (e) { show(e.clientX); });
   }
@@ -649,7 +676,9 @@
         var range = RF.slantRangeKm(g.h, a);
         pts.push([a, budgetAt(a, range, num("f")).margin]);
       }
-      drawChart("plot", pts, "Elevation angle (deg)", "Link margin (dB)", 5, 90, g.el, r.margin, "read");
+      var mUnit = outUnit("Link margin", "dB");
+      var ptsD = pts.map(function (p) { return [p[0], convRatio(p[1], mUnit)]; });
+      drawChart("plot", ptsD, "Elevation angle (deg)", "Link margin (" + mUnit + ")", 5, 90, g.el, convRatio(r.margin, mUnit), "read", false, mUnit);
 
       var rp = [];
       var ps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];
@@ -663,7 +692,9 @@
         }
         rp.push([p, A]);
       });
-      drawChart("rainPlot", rp, "Annual exceedance (%)", "Rain attenuation (dB)", 0.001, 5, num("avail"), r.lr, "rainRead", true);
+      var rainUnit = outUnit("Rain loss", "dB");
+      var rpD = rp.map(function (p) { return [p[0], convRatio(p[1], rainUnit)]; });
+      drawChart("rainPlot", rpD, "Annual exceedance (%)", "Rain attenuation (" + rainUnit + ")", 0.001, 5, num("avail"), convRatio(r.lr, rainUnit), "rainRead", true, rainUnit);
     }
     updateEarth(g);
   }
@@ -780,6 +811,7 @@
     { id: "ar1", kind: "amplitude", canonical: "linear" },
     { id: "ar2", kind: "amplitude", canonical: "linear" }
   ]);
+  if (window.RFUnits) RFUnits.onDisplayChange(function () { update(); });
 })();
 </script>
 </body>

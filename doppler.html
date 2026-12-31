@@ -115,10 +115,10 @@ function plot(id,c){
  if(lg){yt=[];for(var p=Math.ceil(Math.log10(c.y[0]));p<=Math.floor(Math.log10(c.y[1]));p++){yt.push(Math.pow(10,p));if(p<Math.floor(Math.log10(c.y[1])))for(var m=2;m<10;m++)s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(m*Math.pow(10,p)),y2:Y(m*Math.pow(10,p)),stroke:"#f0f0ea"}))}}
  else yt=nice(c.y[0],c.y[1],6);
  yt.forEach(function(v){s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:v==0&&!lg?INK:"#e3e3dc","stroke-width":v==0&&!lg?1.2:1}));
-  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},lg?(v>=1?v:v)+"":+v.toPrecision(6)))});
+  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},c.fyTick?c.fyTick(v,c.y[1]-c.y[0]):(lg?(v>=1?v:v)+"":+v.toPrecision(6))))});
  var xt=nice(c.x[0],c.x[1],c.xn||8);
  xt.forEach(function(v){s.appendChild(E("line",{x1:X(v),x2:X(v),y1:T,y2:H-B,stroke:"#ececE6"}));s.appendChild(E("line",{x1:X(v),x2:X(v),y1:H-B,y2:H-B+5,stroke:INK}));
-  s.appendChild(E("text",{x:X(v),y:H-B+20,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},+v.toPrecision(6)))});
+  s.appendChild(E("text",{x:X(v),y:H-B+20,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},c.fxTick?c.fxTick(v,c.x[1]-c.x[0]):(+v.toPrecision(6))))});
  s.appendChild(E("rect",{x:L,y:T,width:PW,height:PH,fill:"none",stroke:INK}));
  s.appendChild(E("text",{x:L+PW/2,y:H-10,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK},c.xl));
  var yy=T+PH/2;s.appendChild(E("text",{x:16,y:yy,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK,transform:"rotate(-90 16 "+yy+")"},c.yl));
@@ -136,7 +136,7 @@ function plot(id,c){
   s.appendChild(E("text",{x:lx+32,y:ly,"font-size":12,"font-family":SANS,fill:INK},se.name))});
  if(c.time&&curT!==null){var cx0=X(Math.max(c.x[0],Math.min(c.x[1],curT)));var cg=E("g",{});cg.appendChild(E("line",{x1:cx0,x2:cx0,y1:T-6,y2:H-B,stroke:INK,"stroke-width":1.6}));cg.appendChild(E("rect",{x:cx0-4,y:T-10,width:8,height:8,fill:INK}));s.appendChild(cg);s._cur=cg}
  if(s._hx!==undefined){var hx=s._hx;s.appendChild(E("line",{x1:X(hx),x2:X(hx),y1:T,y2:H-B,stroke:INK,"stroke-dasharray":"3 3"}));
-  var out=c.xs+" = "+f1(hx);c.series.forEach(function(se){if(!se.name)return;var bi=0,bd=1e99;for(var i=0;i<se.x.length;i++){var dd=Math.abs(se.x[i]-hx);if(dd<bd){bd=dd;bi=i}}var v=se.y[bi];out+="    "+se.name+" = "+(v===null||v===undefined?"n/a":Math.abs(v)>=1000?v.toExponential(2):f2(v))});
+  var out=c.xs+" = "+(c.fx?c.fx(hx):f1(hx));c.series.forEach(function(se){if(!se.name)return;var bi=0,bd=1e99;for(var i=0;i<se.x.length;i++){var dd=Math.abs(se.x[i]-hx);if(dd<bd){bd=dd;bi=i}}var v=se.y[bi];out+="    "+se.name+" = "+(v===null||v===undefined?"n/a":c.fy?c.fy(v):(Math.abs(v)>=1000?v.toExponential(2):f2(v)))});
   $(id+"_r").textContent=out}
  else $(id+"_r").innerHTML="Move the pointer over the plot to read values.";
  if(!s._h){s._h=1;s.addEventListener("mousemove",function(e){var g=s._g,rc=s.getBoundingClientRect(),px=(e.clientX-rc.left)*960/rc.width;if(px<g.L||px>g.L+g.PW)return;var cc=s._c;s._hx=cc.x[0]+(px-g.L)/g.PW*(cc.x[1]-cc.x[0]);plot(id,cc)});
@@ -166,6 +166,12 @@ function figs(){document.querySelectorAll("[data-fig]").forEach(function(d){var 
 function inputRows(tb,rows,ids,cols5){var h="";rows.forEach(function(r){if(r[0]=="g"){h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>"}else{ids.push(r[3]);
  h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"' aria-label='"+r[1].replace(/<[^>]+>/g,"")+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+(r[6]||"")+"</td></tr>"}});$(tb).innerHTML=h}
 function readIds(ids){var S={};ids.forEach(function(i){S[i]=window.RFUnits?RFUnits.canonical(i):parseFloat($(i).value)});return S}
+function dispUnit(id,fallback){return window.RFUnits&&RFUnits.unitOf(id)||fallback}
+function outUnit(label,fallback){return window.RFUnits&&RFUnits.outputUnit?RFUnits.outputUnit(label,fallback):(window.RFUnits&&RFUnits.rowUnit?RFUnits.rowUnit(label,fallback):fallback)}
+function convUnit(kind,v,canon,unit){if(!window.RFUnits||unit===canon||v==null||!isFinite(v))return v;var o=RFUnits.fromCanonical(kind,v,canon,unit);return o==null?v:o}
+function fmtChart(v,canonFmt,converted,span){if(!isFinite(v))return "n/a";if(!converted)return canonFmt(v);if(window.RFUnits&&RFUnits.formatChart)return RFUnits.formatChart(v,span);var a=Math.abs(v);if(a!==0&&a>=1e7)return v.toExponential(4);if(a!==0&&a<1e-3){var d=Math.min(16,Math.max(4,Math.ceil(-Math.log10(a))+3)),t=v.toFixed(d);return t.indexOf(".")>=0?t.replace(/0+$/,"").replace(/\.$/,""):t}return String(+Number(v).toPrecision(4))}
+function fmtTick(v,span){return window.RFUnits&&RFUnits.formatChart?RFUnits.formatChart(v,span):String(v)}
+function convList(kind,arr,canon,unit){return arr.map(function(v){return v==null?null:convUnit(kind,v,canon,unit)})}
 function okNums(S,ids){return !ids.some(function(i){return !isFinite(S[i])})}
 function hashSet(ids){var q={};location.hash.replace("#","").split("&").forEach(function(x){var kv=x.split("=");q[kv[0]]=kv[1]});ids.forEach(function(k){if(q[k]!==undefined&&$(k))$(k).value=q[k]});return q}
 function pf(ok,t1,t2){return "<span class='"+(ok?"pass":"fail")+"'>"+(ok?(t1||"PASS"):(t2||"FAIL"))+"</span>"}
@@ -223,23 +229,30 @@ function run(){
  /* band table */
  var bands=[["UHF",0.437],["S-band",2.2],["X-band",8.2],["Ku-band",12],["Ka-band",26]],h="";
  bands.forEach(function(b){var fb=b[1]*1e9,mD=fb/C*(mxD/f0*C),mR=mxR*b[1]/S.f,dy2=dynErr(mR,w)*R2D;h+="<tr><td>"+b[0]+"</td><td class='c'>"+b[1]+"</td><td class='c'>"+f2(mD/1e3)+"</td><td class='c'>"+f2(2*mD/1e3)+"</td><td class='c'>"+f1(mR)+"</td><td class='c'>"+f2(dy2)+"</td><td class='c'>"+f2(BLof(Math.sqrt(2*Math.PI*mR/(S.lim*D2R)),S.z))+"</td></tr>"});$("bands").innerHTML=h;
+ var fUnit=dispUnit("f","GHz"),blUnit=dispUnit("BL","Hz"),fdUnit=outUnit("Maximum Doppler shift","kHz");
  var dm=niceMax(mxD/1e3),rm=niceMax(mxR);
- plot("pd",{x:[pass.aos,pass.los],y:[-dm,dm],xl:"Time from peak elevation (s)",yl:"Doppler shift (kHz)",xs:"t (s)",series:[{x:xs,y:dp,color:ACC,name:"f_d at "+S.f+" GHz",w:2}]});
+ var dpD=convList("frequency",dp,"kHz",fdUnit),dmD=convUnit("frequency",dm,"kHz",fdUnit);
+ var fShown=fUnit==="GHz"?S.f:fmtChart(convUnit("frequency",S.f,"GHz",fUnit),null,true);
+ plot("pd",{x:[pass.aos,pass.los],y:[-dmD,dmD],xl:"Time from peak elevation (s)",yl:"Doppler shift ("+fdUnit+")",xs:"t (s)",fy:fdUnit==="kHz"?null:function(v){return fmtChart(v,f2,true,2*dmD)},fyTick:fdUnit==="kHz"?null:fmtTick,series:[{x:xs,y:dpD,color:ACC,name:"f_d at "+fShown+" "+fUnit,w:2}]});
  plot("pr",{x:[pass.aos,pass.los],y:[-rm*1.05,rm*0.15],xl:"Time from peak elevation (s)",yl:"Doppler rate (Hz/s)",xs:"t (s)",series:[{x:xs,y:rt,color:RED,name:"df_d/dt",w:2}]});
  plot("pe",{x:[pass.aos,pass.los],y:[0,90],xl:"Time from peak elevation (s)",yl:"Elevation (deg)",xs:"t (s)",series:[{x:xs,y:el,color:"#7a7a72",name:"elevation",w:2}]});
  /* loop tradeoff */
  var bx=[],bd=[],bj=[],bt=[];for(var q=0.5;q<=5000;q*=1.04){var ww=wn(q,S.z);bx.push(q);var a=dynErr(mxR,ww)*R2D,j=jitter(S.cn0,q)*R2D;bd.push(a);bj.push(j);bt.push(a+j)}
  var opt=0;bt.forEach(function(v,i){if(v<bt[opt])opt=i});var xm=niceMax(Math.max(3*bx[opt],S.BL*1.3));
- plot("pt",{x:[0,xm],y:[0.1,1000],ylog:true,xl:"Loop noise bandwidth B_L (Hz)",yl:"Phase error (deg)",xs:"B_L (Hz)",xn:10,series:[{x:bx,y:bd,color:RED,name:"dynamic (Doppler rate)",w:2},{x:bx,y:bj,color:"#7a7a72",name:"thermal jitter",w:2,dash:"6 4"},{x:bx,y:bt,color:ACC,name:"sum",w:2.4}],marks:[{x:bx[opt],y:bt[opt],label:"optimum B_L \u2248 "+f1(bx[opt])+" Hz",dy:-12},{x:Math.min(S.BL,xm),y:dynErr(mxR,w)*R2D+jt*R2D,label:"your loop",dy:18}],hl:[{y:S.lim,label:"limit "+S.lim+"\u00b0"}]});
+ var bxD=convList("frequency",bx,"Hz",blUnit),xmD=convUnit("frequency",xm,"Hz",blUnit);
+ plot("pt",{x:[0,xmD],y:[0.1,1000],ylog:true,xl:"Loop noise bandwidth B_L ("+blUnit+")",yl:"Phase error (deg)",xs:"B_L ("+blUnit+")",xn:10,fx:blUnit==="Hz"?null:function(v){return fmtChart(v,f1,true,xmD)},fxTick:blUnit==="Hz"?null:fmtTick,series:[{x:bxD,y:bd,color:RED,name:"dynamic (Doppler rate)",w:2},{x:bxD,y:bj,color:"#7a7a72",name:"thermal jitter",w:2,dash:"6 4"},{x:bxD,y:bt,color:ACC,name:"sum",w:2.4}],marks:[{x:convUnit("frequency",bx[opt],"Hz",blUnit),y:bt[opt],label:"optimum B_L \u2248 "+fmtChart(convUnit("frequency",bx[opt],"Hz",blUnit),f1,blUnit!=="Hz",xmD)+" "+blUnit,dy:-12},{x:Math.min(convUnit("frequency",S.BL,"Hz",blUnit),xmD),y:dynErr(mxR,w)*R2D+jt*R2D,label:"your loop",dy:18}],hl:[{y:S.lim,label:"limit "+S.lim+"\u00b0"}]});
  window.RFDopplerState={S:S,pass:pass};
  if(window.RFOrbitGlobe)RFOrbitGlobe.syncDoppler();
 }
 build();figs();hashSet(ids);bind(ids,run);$("dir").addEventListener("change",run);run();
-if(window.RFUnits)RFUnits.start([
- {id:"h",kind:"length",canonical:"km"},
- {id:"f",kind:"frequency",canonical:"GHz"},
- {id:"BL",kind:"frequency",canonical:"Hz"}
-]);
+if(window.RFUnits){
+ RFUnits.start([
+  {id:"h",kind:"length",canonical:"km"},
+  {id:"f",kind:"frequency",canonical:"GHz"},
+  {id:"BL",kind:"frequency",canonical:"Hz"}
+ ]);
+ RFUnits.onDisplayChange(run);
+}
 eqList("eqs",[["<b>v</b><sub>site</sub> = <b>&omega;</b><sub>E</sub> &times; <b>r</b><sub>site</sub>","Ground-station velocity from Earth rotation, in the inertial frame."],["d&rho;/d<i>t</i> = (<b>v</b><sub>sat</sub> &minus; <b>v</b><sub>site</sub>) &middot; <b>&rho;&#770;</b>","Range rate from the relative velocity. Positive when the range is opening."],["<i>f</i><sub>d</sub> = &minus;<i>f</i><sub>c</sub> (d&rho;/d<i>t</i>) / <i>c</i>","Doppler shift (positive when approaching)."],["<i>B</i><sub>L</sub> = &omega;<sub>n</sub>(1 + 4&zeta;&sup2;)/(8&zeta;)","Noise bandwidth of a second-order loop with perfect integrator."],["&theta;<sub>dyn</sub> = 2&pi; <i>R</i> / &omega;<sub>n</sub>&sup2;","Steady-state phase error of a type-2 loop to a frequency ramp of <i>R</i> Hz/s."],["&sigma;<sub>&phi;</sub> = 1/&radic;(SNR<sub>L</sub>), &nbsp; SNR<sub>L</sub> = (<i>C</i>/<i>N</i><sub>0</sub>)/<i>B</i><sub>L</sub>","Linear-theory thermal phase jitter of the loop."]]);
 
 </script>

@@ -119,10 +119,10 @@ function plot(id,c){
  if(lg){yt=[];for(var p=Math.ceil(Math.log10(c.y[0]));p<=Math.floor(Math.log10(c.y[1]));p++){yt.push(Math.pow(10,p));if(p<Math.floor(Math.log10(c.y[1])))for(var m=2;m<10;m++)s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(m*Math.pow(10,p)),y2:Y(m*Math.pow(10,p)),stroke:"#f0f0ea"}))}}
  else yt=nice(c.y[0],c.y[1],6);
  yt.forEach(function(v){s.appendChild(E("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:v==0&&!lg?INK:"#e3e3dc","stroke-width":v==0&&!lg?1.2:1}));
-  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},lg?(v>=1?v:v)+"":+v.toPrecision(6)))});
+  s.appendChild(E("text",{x:L-8,y:Y(v)+4,"text-anchor":"end","font-size":12,"font-family":MONO,fill:"#333"},c.fyTick?c.fyTick(v,c.y[1]-c.y[0]):(lg?(v>=1?v:v)+"":+v.toPrecision(6))))});
  var xt=nice(c.x[0],c.x[1],c.xn||8);
  xt.forEach(function(v){s.appendChild(E("line",{x1:X(v),x2:X(v),y1:T,y2:H-B,stroke:"#ececE6"}));s.appendChild(E("line",{x1:X(v),x2:X(v),y1:H-B,y2:H-B+5,stroke:INK}));
-  s.appendChild(E("text",{x:X(v),y:H-B+20,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},+v.toPrecision(6)))});
+  s.appendChild(E("text",{x:X(v),y:H-B+20,"text-anchor":"middle","font-size":12,"font-family":MONO,fill:"#333"},c.fxTick?c.fxTick(v,c.x[1]-c.x[0]):(+v.toPrecision(6))))});
  s.appendChild(E("rect",{x:L,y:T,width:PW,height:PH,fill:"none",stroke:INK}));
  s.appendChild(E("text",{x:L+PW/2,y:H-10,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK},c.xl));
  var yy=T+PH/2;s.appendChild(E("text",{x:16,y:yy,"text-anchor":"middle","font-size":13,"font-family":SANS,fill:INK,transform:"rotate(-90 16 "+yy+")"},c.yl));
@@ -170,6 +170,10 @@ function figs(){document.querySelectorAll("[data-fig]").forEach(function(d){var 
 function inputRows(tb,rows,ids,cols5){var h="";rows.forEach(function(r){if(r[0]=="g"){h+="<tr class='grp'><td colspan='5'>"+r[1]+"</td></tr>"}else{ids.push(r[3]);
  h+="<tr><td>"+r[1]+"</td><td class='sym'>"+r[2]+"</td><td class='num'><input id='"+r[3]+"' type='number' step='any' value='"+r[5]+"' aria-label='"+r[1].replace(/<[^>]+>/g,"")+"'></td><td class='unit'>"+r[4]+"</td><td class='note'>"+(r[6]||"")+"</td></tr>"}});$(tb).innerHTML=h}
 function readIds(ids){var S={};ids.forEach(function(i){S[i]=window.RFUnits?RFUnits.canonical(i):parseFloat($(i).value)});return S}
+function dispUnit(id,fallback){return window.RFUnits&&RFUnits.unitOf(id)||fallback}
+function convUnit(kind,v,canon,unit){if(!window.RFUnits||unit===canon||!isFinite(v))return v;var o=RFUnits.fromCanonical(kind,v,canon,unit);return o==null?v:o}
+function fmtTick(v,span){return window.RFUnits&&RFUnits.formatChart?RFUnits.formatChart(v,span):String(+Number(v).toPrecision(6))}
+function convList(kind,arr,canon,unit){return arr.map(function(v){return convUnit(kind,v,canon,unit)})}
 function okNums(S,ids){return !ids.some(function(i){return !isFinite(S[i])})}
 function hashSet(ids){var q={};location.hash.replace("#","").split("&").forEach(function(x){var kv=x.split("=");q[kv[0]]=kv[1]});ids.forEach(function(k){if(q[k]!==undefined&&$(k))$(k).value=q[k]});return q}
 function pf(ok,t1,t2){return "<span class='"+(ok?"pass":"fail")+"'>"+(ok?(t1||"PASS"):(t2||"FAIL"))+"</span>"}
@@ -248,10 +252,13 @@ function run(){
  var lo=Math.floor(Math.min.apply(null,g1.filter(isFinite))-1),hi=Math.ceil(Math.max.apply(null,g0.filter(isFinite))+1);
  plot("p2",{x:[0,90],y:[lo,hi],xl:"Elevation (deg)",yl:"G/T (dB/K)",xs:"el (deg)",series:[{x:xs,y:g0,color:ACC,name:"clear sky",w:2},{x:xs,y:g1,color:RED,name:"with rain sky noise",w:2,dash:"6 4"}],marks:[{x:S.el,y:g,label:f2(g)+" dB/K"}]});
  var lx=[],lg=[],nx=[],ng=[];for(var l=0;l<=2.0001;l+=0.05){lx.push(l);lg.push(gt(Object.assign({},S,{Ll:l})))}for(var q=0.2;q<=2.0001;q+=0.05){nx.push(q);ng.push(gt(Object.assign({},S,{nf:q})))}
- plot("p3",{x:[0,2],y:[Math.floor(Math.min(lg[lg.length-1],ng[ng.length-1])-0.5),Math.ceil(Math.max(lg[0],ng[0])+0.5)],xl:"Loss (dB) or LNA noise figure (dB)",yl:"G/T (dB/K)",xs:"x (dB)",series:[{x:lx,y:lg,color:ACC,name:"vs feed-line loss",w:2},{x:nx,y:ng,color:"#7a7a72",name:"vs LNA noise figure",w:2,dash:"6 4"}]});
+ var lossUnit=dispUnit("Ll","dB");
+ var lxD=convList("ratio",lx,"dB",lossUnit),nxD=convList("ratio",nx,"dB",lossUnit);
+ var xMax=lossUnit==="dB"?2:Math.max.apply(null,lxD.concat(nxD));
+ plot("p3",{x:[lossUnit==="dB"?0:convUnit("ratio",0,"dB",lossUnit)||1,xMax],y:[Math.floor(Math.min(lg[lg.length-1],ng[ng.length-1])-0.5),Math.ceil(Math.max(lg[0],ng[0])+0.5)],xl:"Loss ("+lossUnit+") or LNA noise figure ("+lossUnit+")",yl:"G/T (dB/K)",xs:"x ("+lossUnit+")",fxTick:lossUnit==="dB"?null:fmtTick,series:[{x:lxD,y:lg,color:ACC,name:"vs feed-line loss",w:2},{x:nxD,y:ng,color:"#7a7a72",name:"vs LNA noise figure",w:2,dash:"6 4"}]});
 }
 build();figs();hashSet(ids);bind(ids,run);["rainMode","polrf","hRain"].forEach(function(id){$(id).addEventListener("input",run);$(id).addEventListener("change",run);});run();
-if(window.RFUnits)RFUnits.start([
+if(window.RFUnits){RFUnits.start([
  {id:"G",kind:"ratio",canonical:"dBi"},
  {id:"Az",kind:"ratio",canonical:"dB"},
  {id:"Ar",kind:"ratio",canonical:"dB"},
@@ -261,7 +268,7 @@ if(window.RFUnits)RFUnits.start([
  {id:"f",kind:"frequency",canonical:"GHz"},
  {id:"hs",kind:"length",canonical:"km"},
  {id:"hRain",kind:"length",canonical:"km",optional:true}
-]);
+]);RFUnits.onDisplayChange(run);}
 eqList("eqs",[["<i>T</i><sub>clear</sub>(<i>E</i>) = <i>T</i><sub>c</sub> 10<sup>&minus;<i>A</i><sub>gas</sub>/10</sup> + <i>T</i><sub>m</sub>(1 &minus; 10<sup>&minus;<i>A</i><sub>gas</sub>/10</sup>), &nbsp; <i>A</i><sub>gas</sub> = <i>A</i><sub>z</sub>/sin <i>E</i>","Clear-sky brightness from gaseous attenuation only."],["<i>T</i><sub>sky</sub> = <i>T</i><sub>clear</sub> 10<sup>&minus;<i>A</i><sub>r</sub>/10</sup> + <i>T</i><sub>m</sub>(1 &minus; 10<sup>&minus;<i>A</i><sub>r</sub>/10</sup>)","Rain cascade. <i>A</i><sub>r</sub> is rain attenuation in dB. This raises sky noise; it is not subtracted from antenna gain."],["<i>T</i><sub>a</sub> = (1 &minus; <i>s</i>)<i>T</i><sub>sky</sub> + <i>s</i> <i>T</i><sub>g</sub>","Antenna temperature with spillover fraction <i>s</i> seeing the ground."],["<i>T</i><sub>e</sub> = <i>T</i><sub>0</sub>(10<sup>NF/10</sup> &minus; 1)","Noise temperature from noise figure, <i>T</i><sub>0</sub> = 290 K."],["<i>T</i><sub>sys</sub> = <i>T</i><sub>a</sub> + <i>T</i><sub>0</sub>(<i>L</i> &minus; 1) + <i>L</i>[<i>T</i><sub>LNA</sub> + <i>T</i><sub>e2</sub>/<i>G</i><sub>LNA</sub>]","System temperature referred to the antenna port; <i>L</i> is the linear feed loss."],["(<i>G</i>/<i>T</i>)<sub>dB/K</sub> = <i>G</i><sub>dBi</sub> &minus; 10 log<sub>10</sub> <i>T</i><sub>sys</sub>","Receiving figure of merit with gain also taken at the antenna port."]]);
 
 </script>

@@ -137,12 +137,16 @@
     var g = view.getContext("2d");
     if (!g) return null;
     var yaw = 0.7, pitch = 0.35, zoom = 1, drag = null, userOriented = false;
+    var homeYaw = yaw, homePitch = pitch, returning = false, returnRaf = 0, dragged = false;
     var w, h, scene = null, visible = true, raf, playing = false, time = 0, speed = 20, last;
     var motion = matchMedia("(prefers-reduced-motion: reduce)");
+    var DRAG_RAD_PER_PX = 0.0035;
     if (hud) hud.textContent = "WebGL is unavailable. Showing a 2D Earth view. The calculator numbers still update.";
 
     function resize() {
-      w = view.clientWidth; h = view.clientHeight;
+      var size = root.RFGlobe && RFGlobe.canvasSize ? RFGlobe.canvasSize(view) : { w: view.clientWidth, h: view.clientHeight, ok: view.clientWidth > 2 && view.clientHeight > 2 };
+      if (!size.ok) return;
+      w = size.w; h = size.h;
       var ratio = Math.min(2, devicePixelRatio || 1);
       view.width = Math.max(1, Math.round(w * ratio));
       view.height = Math.max(1, Math.round(h * ratio));
@@ -240,15 +244,56 @@
     }
 
     function orientToScene() {
-      if (!scene || !scene.site || userOriented) return;
+      if (!scene || !scene.site) return;
       var p = scene.site;
-      yaw = Math.atan2(-p.x, p.z);
-      pitch = 0.38;
+      homeYaw = Math.atan2(-p.x, p.z);
+      homePitch = 0.38;
+      if (userOriented) return;
+      yaw = homeYaw;
+      pitch = homePitch;
+    }
+
+    function shortestYaw(from, to) {
+      var d = to - from;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      return d;
+    }
+
+    function applyHome2d() {
+      yaw = homeYaw;
+      pitch = homePitch;
+      userOriented = false;
+      returning = false;
+    }
+
+    function returnToDefault2d() {
+      cancelAnimationFrame(returnRaf);
+      if (motion.matches) {
+        applyHome2d();
+        draw();
+        return;
+      }
+      returning = true;
+      var start = performance.now();
+      var fromYaw = yaw, fromPitch = pitch;
+      var dyaw = shortestYaw(fromYaw, homeYaw);
+      function step(now) {
+        var t = Math.min(1, (now - start) / 420);
+        var e = 1 - Math.pow(1 - t, 3);
+        yaw = fromYaw + dyaw * e;
+        pitch = fromPitch + (homePitch - fromPitch) * e;
+        draw();
+        if (t < 1) returnRaf = requestAnimationFrame(step);
+        else applyHome2d();
+      }
+      returnRaf = requestAnimationFrame(step);
     }
 
     function draw() {
       if (!visible || document.hidden) return;
       resize();
+      if (!(w > 2 && h > 2)) return;
       placed = [];
       g.clearRect(0, 0, w, h);
       g.fillStyle = "#071018";
@@ -406,17 +451,28 @@
     view.style.touchAction = "none";
     view.style.cursor = "grab";
     view.addEventListener("pointerdown", function (e) {
+      cancelAnimationFrame(returnRaf);
+      returning = false;
+      dragged = false;
       drag = { x: e.clientX, y: e.clientY, yaw: yaw, pitch: pitch };
       view.setPointerCapture(e.pointerId);
     });
     view.addEventListener("pointermove", function (e) {
       if (!drag) return;
+      dragged = true;
       userOriented = true;
-      yaw = drag.yaw + (e.clientX - drag.x) * 0.008;
-      pitch = Math.max(-1.2, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * 0.008));
+      yaw = drag.yaw + (e.clientX - drag.x) * DRAG_RAD_PER_PX;
+      pitch = Math.max(-1.2, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * DRAG_RAD_PER_PX));
       draw();
     });
-    view.addEventListener("pointerup", function () { drag = null; });
+    view.addEventListener("pointerup", function () {
+      drag = null;
+      if (dragged) returnToDefault2d();
+    });
+    view.addEventListener("pointercancel", function () {
+      drag = null;
+      if (dragged) returnToDefault2d();
+    });
     view.addEventListener("wheel", function (e) {
       e.preventDefault();
       zoom = Math.max(0.55, Math.min(2.8, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
@@ -438,7 +494,9 @@
       if (playing && !motion.matches) raf = requestAnimationFrame(tick);
     }
     if ("IntersectionObserver" in window) new IntersectionObserver(function (entries) {
-      visible = entries[0].isIntersecting; sync();
+      visible = entries[0].isIntersecting;
+      if (visible) resize();
+      sync();
     }).observe(view);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("resize", function () { draw(); });
@@ -470,6 +528,8 @@
     var controls = new THREE.OrbitControls(camera, canvas);
     controls.minDistance = 8;
     controls.maxDistance = 100;
+    controls.rotateSpeed = 0.45;
+    var home = null, returning = false, returnRaf = 0, dragged = false, pointerDown = false;
     canvas.style.touchAction = "none";
     var w, h, site, sat, satTrue, horizon, elevation, range, footprint, orbit, satName, maskRim;
     var txBeam, rxBeam;
@@ -542,6 +602,57 @@
       camera.updateProjectionMatrix();
       controls.update();
       if (low) keepInFrame();
+      captureHome();
+    }
+
+    function captureHome() {
+      home = {
+        pos: camera.position.clone(),
+        up: camera.up.clone(),
+        target: controls.target.clone(),
+        fov: camera.fov
+      };
+    }
+
+    function applyHome() {
+      if (!home) return;
+      camera.position.copy(home.pos);
+      camera.up.copy(home.up);
+      controls.target.copy(home.target);
+      camera.fov = home.fov;
+      camera.updateProjectionMatrix();
+      controls.update();
+      returning = false;
+    }
+
+    function returnToDefault3d() {
+      if (!home) return;
+      cancelAnimationFrame(returnRaf);
+      if (motion.matches) {
+        applyHome();
+        render();
+        return;
+      }
+      returning = true;
+      var start = performance.now();
+      var fromPos = camera.position.clone();
+      var fromUp = camera.up.clone();
+      var fromTarget = controls.target.clone();
+      var fromFov = camera.fov;
+      function step(now) {
+        var t = Math.min(1, (now - start) / 420);
+        var e = 1 - Math.pow(1 - t, 3);
+        camera.position.lerpVectors(fromPos, home.pos, e);
+        camera.up.lerpVectors(fromUp, home.up, e).normalize();
+        controls.target.lerpVectors(fromTarget, home.target, e);
+        camera.fov = fromFov + (home.fov - fromFov) * e;
+        camera.lookAt(controls.target);
+        camera.updateProjectionMatrix();
+        render();
+        if (t < 1) returnRaf = requestAnimationFrame(step);
+        else applyHome();
+      }
+      returnRaf = requestAnimationFrame(step);
     }
 
     function keepInFrame(depth) {
@@ -590,6 +701,7 @@
       camera.position.copy(eye).multiplyScalar(32);
       camera.updateProjectionMatrix();
       controls.update();
+      captureHome();
     }
 
     function path(points, color, width) {
@@ -861,6 +973,7 @@
 
     function render() {
       if (!state || !visible || document.hidden) return;
+      if (!(w > 2 && h > 2)) return;
       view.render();
       if (orbit) path(orbit, "#7dd8ff", 1.5);
       if (footprint) {
@@ -882,7 +995,9 @@
     function update(s) {
       scenario = false;
       state = s;
-      w = canvas.clientWidth; h = canvas.clientHeight;
+      var size = RFGlobe.canvasSize ? RFGlobe.canvasSize(canvas) : { w: canvas.clientWidth, h: canvas.clientHeight, ok: canvas.clientWidth > 2 && canvas.clientHeight > 2 };
+      if (size.ok) { w = size.w; h = size.h; }
+      else { w = w || 0; h = h || 0; }
       var pos = satellite(s), look = RF.lookFromSite(s.lat, s.lon, pos);
       site = world(RF.ecef(s.lat, s.lon, RE));
       satTrue = world(pos);
@@ -936,7 +1051,9 @@
         h: s.h, lat: s.lat, lon: s.lon, elMin: s.maskDeg, maskDeg: s.maskDeg,
         followOrbit: true, mode: "leo", inc: s.inc, raan: s.raan
       };
-      w = canvas.clientWidth; h = canvas.clientHeight;
+      var size = RFGlobe.canvasSize ? RFGlobe.canvasSize(canvas) : { w: canvas.clientWidth, h: canvas.clientHeight, ok: canvas.clientWidth > 2 && canvas.clientHeight > 2 };
+      if (size.ok) { w = size.w; h = size.h; }
+      else { w = w || 0; h = h || 0; }
       site = world(RF.ecef(s.lat, s.lon, RE));
       satTrue = world(s.satEcef);
       sat = satTrue.clone();
@@ -966,8 +1083,31 @@
       if (scenario) fitOrbit(); else fit();
       render();
     }
-    function resize() { view.resize(); frameKey = null; if (state) { if (scenario) updateScenario(api._scenario); else update(state); } }
+    function resize() {
+      var size = RFGlobe.canvasSize ? RFGlobe.canvasSize(canvas) : { w: canvas.clientWidth, h: canvas.clientHeight, ok: canvas.clientWidth > 2 && canvas.clientHeight > 2 };
+      if (!size.ok) return;
+      view.resize();
+      frameKey = null;
+      if (state) { if (scenario) updateScenario(api._scenario); else update(state); }
+    }
     controls.addEventListener("change", render);
+    canvas.addEventListener("pointerdown", function () {
+      pointerDown = true;
+      dragged = false;
+      cancelAnimationFrame(returnRaf);
+      returning = false;
+    });
+    canvas.addEventListener("pointermove", function () {
+      if (pointerDown) dragged = true;
+    });
+    canvas.addEventListener("pointerup", function () {
+      pointerDown = false;
+      if (dragged) returnToDefault3d();
+    });
+    canvas.addEventListener("pointercancel", function () {
+      pointerDown = false;
+      if (dragged) returnToDefault3d();
+    });
     window.addEventListener("resize", resize);
     if ("ResizeObserver" in window) new ResizeObserver(function () {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
@@ -992,7 +1132,9 @@
       if (playing && !motion.matches && !scenario) raf = requestAnimationFrame(tick);
     }
     if ("IntersectionObserver" in window) new IntersectionObserver(function (entries) {
-      visible = entries[0].isIntersecting; sync();
+      visible = entries[0].isIntersecting;
+      if (visible) resize();
+      sync();
     }).observe(canvas);
     document.addEventListener("visibilitychange", sync);
     motion.addEventListener("change", sync);
