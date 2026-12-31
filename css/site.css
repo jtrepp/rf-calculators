@@ -149,14 +149,14 @@ html.pm-on .pm{display:block}
 .tool a{font:700 1.02rem var(--sans);color:var(--acc);text-decoration:none}
 .tool p{margin:6px 0 0;font:.92rem/1.45 var(--sans);color:var(--mut)}
 .hero{background:radial-gradient(ellipse 52% 100% at 72% 44%,#103563,transparent 75%),linear-gradient(118deg,var(--hero),#040c19);color:var(--hero-ink);overflow:hidden}
-.hero-inner{max-width:1120px;margin:auto;padding:24px;display:grid;grid-template-columns:1fr 1.08fr;gap:16px;align-items:center}
+.hero-inner{max-width:1180px;margin:auto;padding:20px 24px 12px;display:grid;grid-template-columns:.86fr 1.24fr;gap:12px;align-items:center}
 .hero h1{font-size:clamp(3rem,4.7vw,3.8rem);line-height:1.03;letter-spacing:-.035em;max-width:13ch;text-wrap:balance}
 .hero em{color:#94dcff;font-weight:400;white-space:nowrap}
-.hero p{color:#c8d6ea;font:1.06rem/1.6 var(--sans);max-width:44ch;margin:20px 0 28px}
+.hero p{color:#c8d6ea;font:1.06rem/1.6 var(--sans);max-width:44ch;margin:20px 0 28px;overflow-wrap:anywhere}
 .hero .kicker{font:600 .75rem var(--sans);letter-spacing:.13em;text-transform:uppercase;color:#9edfff;margin-bottom:20px}
 .hero-scene{min-width:0}
 .hero-sky{position:relative}
-#heroGlobe{width:100%;height:clamp(380px,42vw,484px);display:block}
+#heroGlobe{width:100%;height:clamp(460px,54vw,640px);display:block}
 .hero-note{font:.8rem var(--mono);color:#c0dafa;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;margin:6px auto 4px}
 .hero-note span::before{content:"";display:inline-block;width:7px;height:7px;margin:0 8px 1px 0;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
 #heroLink{color:#ffda89}
@@ -182,12 +182,14 @@ img,video,canvas,svg{max-width:100%}
   .lb td.note,.lb th.note,.lb td.sym,.lb th.sym{display:none}
   .view3d canvas{height:320px}
   .view3d canvas.earth-canvas,.view3d #earth{height:360px}
-  .hero-inner{text-align:center;padding:30px 16px 20px;gap:8px}
+  .hero-inner{text-align:center;padding:16px 12px 16px;gap:8px}
+  .hero-scene{order:-1}
   .hero .kicker{font-size:.67rem;letter-spacing:.09em;margin-bottom:12px}
-  .hero h1{font-size:clamp(2.1rem,8.9vw,3rem);margin:auto;max-width:18ch}
-  .hero p{margin:14px auto 18px;font-size:.98rem;line-height:1.45}
-  #heroGlobe{height:min(78vw,380px)}
-  .hero-note{font-size:.73rem;column-gap:12px}
+  .hero h1{font-size:clamp(1.85rem,8.2vw,2.6rem);margin:auto;max-width:16ch}
+  .hero em{white-space:normal}
+  .hero p{margin:14px auto 18px;font-size:.98rem;line-height:1.45;max-width:100%;padding:0 10px}
+  #heroGlobe{height:min(92vw,430px)}
+  .hero-note{font-size:.7rem;column-gap:10px;padding:0 8px}
   table.lb{min-width:0}
   .table-wrap{max-width:100%}
   .lb input,.lb select{max-width:110px}
@@ -197,6 +199,8 @@ img,video,canvas,svg{max-width:100%}
 @media (max-width:520px){
   body{font-size:16px}
   .toolbtn,.b,.seg button{min-height:44px}
+  .hero h1{font-size:1.72rem;max-width:100%;padding:0 8px}
+  .hero-note{font-size:.66rem}
 }
 /* Legacy pages still carry an older light stylesheet. These rules keep both themes readable. */
 body{background:var(--bg);color:var(--ink)}

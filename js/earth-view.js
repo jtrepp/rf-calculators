@@ -52,6 +52,81 @@
     return pts.map(function (v) { return v.clone().multiplyScalar(scale); });
   }
 
+  function beamFromGain(origin, target, gainDbi, fGHz, samples) {
+    if (!origin || !target || !isFinite(gainDbi) || !(fGHz > 0) || !root.RF || !RF.antennaBeamFootprint) return null;
+    var beam = RF.antennaBeamFootprint({
+      originEcef: origin, targetEcef: target, gainDbi: gainDbi, fGHz: fGHz, samples: samples || 72
+    });
+    return beam && beam.ok ? beam : null;
+  }
+
+  function beamWorld(beam) {
+    if (!beam) return null;
+    return {
+      kind: beam.kind,
+      hpbwDeg: beam.hpbwDeg,
+      halfAngleDeg: beam.halfAngleDeg,
+      diameterM: beam.diameterM,
+      origin: worldOf(beam.origin),
+      target: worldOf(beam.target),
+      boresightHit: beam.boresightHit ? worldOf(beam.boresightHit) : null,
+      rim: beam.rim.map(function (p) { return { p: worldOf(p.ecef), onEarth: p.onEarth }; })
+    };
+  }
+
+  /* GEO links are shortened for display. Keep Earth hits on the true
+     footprint, and draw miss rays and the receive cone to the displayed antenna. */
+  function displayBeam(beam, originDraw, targetDraw, shorten) {
+    if (!beam || !shorten || !originDraw || !targetDraw) return beam;
+    var origin = originDraw.clone();
+    var target = targetDraw.clone();
+    var axis = target.clone().sub(origin);
+    var len = axis.length();
+    var helper, u, v, half, n, rim;
+    if (!(len > 1e-6)) return beam;
+    axis.multiplyScalar(1 / len);
+    helper = Math.abs(axis.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+    u = helper.clone().cross(axis);
+    if (u.lengthSq() < 1e-12) return beam;
+    u.normalize();
+    v = axis.clone().cross(u);
+    half = beam.halfAngleDeg * rad;
+    n = Math.max(1, beam.rim.length - 1);
+    rim = beam.rim.map(function (item, i) {
+      var phi, dir;
+      if (item.onEarth) return { p: item.p, onEarth: true };
+      phi = 2 * Math.PI * i / n;
+      dir = axis.clone().multiplyScalar(Math.cos(half))
+        .addScaledVector(u, Math.sin(half) * Math.cos(phi))
+        .addScaledVector(v, Math.sin(half) * Math.sin(phi));
+      return { p: origin.clone().addScaledVector(dir, len), onEarth: false };
+    });
+    return {
+      kind: beam.kind,
+      hpbwDeg: beam.hpbwDeg,
+      halfAngleDeg: beam.halfAngleDeg,
+      diameterM: beam.diameterM,
+      origin: origin,
+      target: target,
+      boresightHit: beam.boresightHit,
+      rim: rim
+    };
+  }
+
+  function siteSatEcef(s, time) {
+    var RE = RF.RE, rad = Math.PI / 180, pos;
+    if (s.followOrbit) {
+      var a = RE + s.h;
+      pos = RF.circularOrbitEcef(a, s.inc * rad, s.raan * rad, s.u0 * rad + time * Math.sqrt(RF.MU / (a * a * a)), RF.gmstRad(time));
+    } else if (s.mode === "geo") pos = RF.ecef(0, s.satLon, RE + RF.GEO_H);
+    else {
+      var dest = s.mode === "leo" ? RF.destinationLatLon(s.lat, s.lon, 0, s.psi) :
+        RF.destinationLatLon(s.lat, s.lon, s.lat >= 0 ? 180 : 0, RF.centralAngleFromEl(s.h, s.el));
+      pos = RF.ecef(dest.lat, dest.lon, RE + s.h);
+    }
+    return { site: RF.ecef(s.lat, s.lon, RE), sat: pos };
+  }
+
   function mountFallback(canvas, hud) {
     var host = canvas.parentNode;
     var view = document.createElement("canvas");
@@ -185,7 +260,14 @@
       g.beginPath(); g.arc(w / 2, h / 2, scale, 0, Math.PI * 2); g.fillStyle = grd; g.fill();
       g.strokeStyle = "#7dd7e5"; g.lineWidth = 1.2; g.stroke();
       if (!scene) return;
+      if (scene.terminator) {
+        g.setLineDash([5, 4]);
+        path(scene.terminator, "#f3e2a0", 1.3);
+        g.setLineDash([]);
+      }
       path(scene.orbit, "#7dd8ff", 1.5);
+      if (scene.txBeam) drawBeam2d(scene.txBeam, "#e879f9", "Tx −3 dB");
+      if (scene.rxBeam) drawBeam2d(scene.rxBeam, "#c4b5fd", "Rx −3 dB");
       if (scene.maskRim) {
         g.beginPath();
         var started = false;
@@ -225,6 +307,34 @@
       if (scene.sat && visiblePoint(scene.satDraw || scene.sat)) {
         labelNear(scene.satDraw || scene.sat, scene.satName || "Satellite", "#92e2ff", [[0, -18], [22, -14], [-22, -14], [0, 18], [26, 8], [-26, 8]]);
       }
+      if (scene.txBeam && scene.site && scene.sat) {
+        labelNear(scene.satDraw || scene.sat, "Boresight", "#f0abfc", [[0, 22], [24, 16], [-24, 16], [0, -28]]);
+      }
+    }
+
+    function drawBeam2d(beam, color, label) {
+      if (!beam || !beam.rim) return;
+      var origin = beam.origin;
+      g.beginPath();
+      var started = false;
+      beam.rim.forEach(function (item) {
+        if (!visiblePoint(item.p)) return;
+        var q = project(item.p);
+        if (!started) { g.moveTo(q.x, q.y); started = true; }
+        else g.lineTo(q.x, q.y);
+      });
+      g.strokeStyle = color; g.lineWidth = 1.8; g.stroke();
+      if (beam.kind !== "ground" && origin && visiblePoint(origin)) {
+        var o = project(origin);
+        beam.rim.forEach(function (item, i) {
+          if (i % 12 || !visiblePoint(item.p)) return;
+          var q = project(item.p);
+          g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(q.x, q.y);
+          g.strokeStyle = color; g.lineWidth = 1; g.stroke();
+        });
+      }
+      var mark = beam.rim.filter(function (item) { return visiblePoint(item.p); })[0];
+      if (mark) labelNear(mark.p, label, color, [[0, -20], [22, -14], [-22, -14], [0, 20]]);
     }
 
     function sceneFromLink(s) {
@@ -250,25 +360,34 @@
         maskRim = maskRim.map(function (v) { return shortenToward(site, v, 0.55); });
       }
       var orbit = displayOrbit(linkOrbitEcef(s, pos, time), sat, satDraw, s.h > 8000);
+      var ends = siteSatEcef(s, time);
+      var sun = RF.sunEcef ? RF.sunEcef() : null;
       return {
         site: site, sat: sat, satDraw: satDraw, orbit: orbit,
         maskRim: maskRim,
+        terminator: sun ? RF.terminatorEcef({ sunEcef: sun.ecef, samples: 72 }).map(worldOf) : null,
+        txBeam: displayBeam(beamWorld(beamFromGain(ends.sat, ends.site, s.txGainDbi, s.fGHz, 64)), satDraw, site, s.h > 8000),
+        rxBeam: displayBeam(beamWorld(beamFromGain(ends.site, ends.sat, s.rxGainDbi, s.fGHz, 48)), site, satDraw, s.h > 8000),
         satName: s.mode === "geo" ? "GEO" : s.mode === "leo" ? "LEO" : "Satellite",
         el: s.followOrbit ? look.el : s.hudEl,
         az: s.followOrbit ? look.az : (s.hudAz == null ? look.az : s.hudAz),
         azAssumed: !s.followOrbit && !!s.azAssumed,
-        range: s.followOrbit ? look.range : s.hudRange
+        range: s.followOrbit ? look.range : s.hudRange,
+        txHpbw: s.txGainDbi != null ? RF.equivalentHpbwDeg(s.txGainDbi, s.fGHz) : null,
+        txDiameterM: s.txGainDbi != null ? RF.equivalentDiameterFromGainM(s.txGainDbi, s.fGHz) : null
       };
     }
 
     function sceneFromScenario(s) {
       var cone = RF.elevationMaskCone({ latDeg: s.lat, lonDeg: s.lon, maskDeg: s.maskDeg, hKm: s.h, samples: 64 });
+      var sun = RF.sunEcef ? RF.sunEcef() : null;
       return {
         site: worldOf(RF.ecef(s.lat, s.lon, RF.RE)),
         sat: worldOf(s.satEcef),
         satDraw: worldOf(s.satEcef),
         orbit: (s.orbitEcef || []).map(worldOf),
         maskRim: cone.rim.map(worldOf),
+        terminator: sun ? RF.terminatorEcef({ sunEcef: sun.ecef, samples: 72 }).map(worldOf) : null,
         satName: s.satName || "Satellite",
         el: s.el, az: s.az, range: s.range
       };
@@ -279,7 +398,9 @@
       hud.innerHTML = "<span>Elevation <b>" + (isFinite(scene.el) ? scene.el.toFixed(2) + "°" : "—") +
         "</b></span> <span>Azimuth <b>" + (scene.az == null || !isFinite(scene.az) ? "—" : (scene.azAssumed ? "assumed " : "") + scene.az.toFixed(1) + "°") +
         "</b></span> <span>Slant range <b>" + (isFinite(scene.range) ? scene.range.toFixed(2) + " km" : "—") +
-        "</b></span> <span>Mask cone and slant range</span>";
+        "</b></span> <span>" + (scene.txHpbw != null
+          ? "Tx −3 dB " + scene.txHpbw.toFixed(2) + "° · D " + scene.txDiameterM.toFixed(2) + " m · mask cone"
+          : "Mask cone and slant range") + "</span>";
     }
 
     view.style.touchAction = "none";
@@ -351,6 +472,7 @@
     controls.maxDistance = 100;
     canvas.style.touchAction = "none";
     var w, h, site, sat, satTrue, horizon, elevation, range, footprint, orbit, satName, maskRim;
+    var txBeam, rxBeam;
     var state, frameKey, time = 0, speed = 20, playing = false, visible = true, raf, last;
     var scenario = false;
     var motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -584,6 +706,43 @@
       return pts;
     }
 
+    function drawBeam3d(beam, color, label) {
+      if (!beam || !beam.rim || !beam.rim.length) return;
+      var origin = beam.origin;
+      var earthPts = [], conePts = [], i, item;
+      for (i = 0; i < beam.rim.length; i++) {
+        item = beam.rim[i];
+        if (item.onEarth) earthPts.push(item.p);
+        else conePts.push(item.p);
+      }
+      if (earthPts.length > 1) {
+        g.shadowColor = color; g.shadowBlur = 6;
+        path(earthPts, color, 2.1);
+        g.shadowBlur = 0;
+      }
+      if (beam.kind !== "ground" && origin) {
+        var step = Math.max(8, Math.round(beam.rim.length / 4));
+        for (i = 0; i < beam.rim.length; i += step) {
+          item = beam.rim[i];
+          if (!view.visible(origin) || !view.visible(item.p)) continue;
+          line(view.project(origin), view.project(item.p), color, 1.1);
+        }
+        if (conePts.length > 1) path(conePts, color, 1.5);
+      }
+      var mark = null, best = -1, siteP = site ? view.project(site) : null;
+      for (i = 0; i < beam.rim.length; i++) {
+        if (!view.visible(beam.rim[i].p)) continue;
+        var q = view.project(beam.rim[i].p);
+        var score = siteP ? Math.hypot(q.x - siteP.x, q.y - siteP.y) : 1;
+        if (score > best) { best = score; mark = q; }
+      }
+      if (origin && site && origin.distanceTo(site) < 0.05 && view.visible(site)) {
+        labelNear(view.project(site), label, color, [[42, -30], [-42, -30], [0, -46], [48, 18], [-48, 18]]);
+      } else if (mark) {
+        labelNear(mark, label, color, [[0, -22], [24, -16], [-24, -16], [0, 22], [28, 10], [-28, 10]]);
+      }
+    }
+
     function drawMaskCone() {
       if (!maskRim || !maskRim.length || !view.visible(site)) return;
       var a = view.project(site);
@@ -625,6 +784,18 @@
       if (siteVisible) occupy(a, 16, 16);
       if (satVisible) occupy(b, phone ? 38 : 46, phone ? 22 : 26);
       drawMaskCone();
+      drawBeam3d(txBeam, "#e879f9", txBeam && txBeam.hpbwDeg != null
+        ? (phone ? "Tx beam" : "Tx −3 dB " + txBeam.hpbwDeg.toFixed(2) + "°")
+        : "Tx beam");
+      drawBeam3d(rxBeam, "#c4b5fd", rxBeam && rxBeam.hpbwDeg != null
+        ? (phone ? "Rx beam" : "Rx −3 dB " + rxBeam.hpbwDeg.toFixed(2) + "°")
+        : "Rx beam");
+      if (siteVisible && satVisible && (txBeam || rxBeam)) {
+        labelNear({ x: a.x + dx * 0.58, y: a.y + dy * 0.58 }, "Boresight", "#f0abfc",
+          [[-dy / Math.max(length, 1) * 28, dx / Math.max(length, 1) * 28],
+            [dy / Math.max(length, 1) * 28, -dx / Math.max(length, 1) * 28],
+            [0, -28], [0, 28]]);
+      }
       if (siteVisible && satVisible) {
         var up = site.clone().normalize();
         var horiz = satTrue.clone().sub(site).projectOnPlane(up);
@@ -738,6 +909,9 @@
           .addScaledVector(side, Math.sin(central) * Math.sin(i * rad)));
       }
       applyMask(s.lat, s.lon, s.elMin, s.h, maskLimit);
+      var ends = { site: RF.ecef(s.lat, s.lon, RE), sat: pos };
+      txBeam = displayBeam(beamWorld(beamFromGain(ends.sat, ends.site, s.txGainDbi, s.fGHz, 72)), sat, site, s.h > 8000);
+      rxBeam = displayBeam(beamWorld(beamFromGain(ends.site, ends.sat, s.rxGainDbi, s.fGHz, 48)), site, sat, s.h > 8000);
       var key = [s.mode, s.h, s.lat, s.lon, s.followOrbit, s.raan, s.inc, s.followOrbit ? "" : s.el, s.satLon, w, h].join("/");
       if ((frameKey !== key || !(w > 2 && h > 2)) && w > 2 && h > 2) {
         frameKey = key;
@@ -749,7 +923,9 @@
       if (az == null || !isFinite(az)) values[1].textContent = assumed ? "assumed bearing" : "undefined";
       else values[1].textContent = (assumed ? "assumed " : "") + az.toFixed(1) + "°";
       values[2].textContent = range.toFixed(2) + " km";
-      hud.lastElementChild.textContent = "Mask " + s.elMin + "° · footprint at min elevation";
+      hud.lastElementChild.textContent = txBeam && txBeam.hpbwDeg != null
+        ? "Mask " + s.elMin + "° · Tx −3 dB " + txBeam.hpbwDeg.toFixed(2) + "° · D " + txBeam.diameterM.toFixed(2) + " m · day/night"
+        : "Mask " + s.elMin + "° · coverage at min elevation · day/night";
       render();
       return look;
     }
@@ -769,6 +945,8 @@
       elevation = s.el;
       range = s.range;
       footprint = null;
+      txBeam = null;
+      rxBeam = null;
       orbit = (s.orbitEcef || []).map(world);
       applyMask(s.lat, s.lon, s.maskDeg, s.h, 0);
       var key = ["scenario", s.h, s.lat, s.lon, s.inc, s.raan, s.maskDeg, w, h].join("/");
@@ -779,7 +957,7 @@
       values[0].textContent = isFinite(elevation) ? elevation.toFixed(2) + "°" : "—";
       values[1].textContent = s.az == null || !isFinite(s.az) ? "—" : s.az.toFixed(1) + "°";
       values[2].textContent = isFinite(range) ? range.toFixed(2) + " km" : "—";
-      hud.lastElementChild.textContent = "Orbit, " + s.maskDeg + "° mask cone, slant range";
+      hud.lastElementChild.textContent = "Orbit, " + s.maskDeg + "° mask cone, slant range, day/night";
       render();
     }
 

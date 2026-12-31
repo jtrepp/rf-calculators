@@ -37,7 +37,7 @@
 <div class="table-wrap"><table class="lb"><thead><tr><th>Parameter</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th class="note">Notes</th></tr></thead><tbody id="geomBody"></tbody></table></div>
 
 <h2><span>2</span>Earth view</h2>
-<p class="cap">Drag to orbit, scroll or pinch to zoom. The gold arc measures elevation above the local horizon. The gold cone is the station elevation mask. The cyan track is the GEO arc or the LEO orbit. High links are shortened for display; range and coverage use the true satellite position.</p>
+<p class="cap">Drag to orbit, scroll or pinch to zoom. The gold arc measures elevation above the local horizon. The gold cone is the station elevation mask. The magenta contour is the transmit-antenna −3 dB beam from the equivalent circular-aperture model; the lilac cone is the receive-antenna −3 dB beam. Gain sets the half-power width, matching the pattern plot; frequency sets the equivalent diameter shown in the Earth-view readout. The pale dashed line is the day/night terminator. The cyan track is the GEO arc or the LEO orbit. High links are shortened for display; range and coverage use the true satellite position.</p>
 <div class="view3d earth-panel">
 <div id="earthHud">Earth view</div>
 <div class="earth-sky"><canvas id="earth" aria-label="3D Earth view of the station and satellite"></canvas>
@@ -102,6 +102,7 @@
 <li>Bent-pipe uplink and downlink atmosphere losses are evaluated at their own frequencies. The two ground terminals are assumed co-located, so they share elevation, rain rate, and station height.</li>
 <li>No scintillation, cloud, interference, or adjacent-channel model.</li>
 <li>The antenna-pattern plot is not a measured cut. Gain and frequency are inverted to an equivalent uniform circular aperture with efficiency η = 0.55, then the existing circular-aperture field is drawn. Blockage, struts, and feed spillover beyond that efficiency are omitted.</li>
+<li>The Earth view draws the same equivalent-aperture −3 dB beam. The transmit antenna is pointed from the satellite to the station; the receive antenna is pointed from the station to the satellite. The gold mask cone is a visibility threshold, not the antenna beam. The day/night terminator uses an approximate solar position and is illustrative.</li>
 </ul></div>
 <div><ol class="ref">
 <li>ITU-R Recommendation P.525, free-space attenuation.</li>
@@ -534,7 +535,10 @@
       u0: follow ? pass.u0 : 0,
       raan: follow ? pass.raan : num("lon"),
       psi: num("psi"),
-      followOrbit: follow
+      followOrbit: follow,
+      txGainDbi: num("gt"),
+      rxGainDbi: num("gr"),
+      fGHz: num("f")
     });
   }
 

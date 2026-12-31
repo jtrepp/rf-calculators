@@ -4,6 +4,10 @@
     return new THREE.Vector3(p[0], p[2], -p[1]).divideScalar(RF.RE);
   }
 
+  function worldDir(p) {
+    return new THREE.Vector3(p[0], p[2], -p[1]).normalize();
+  }
+
   function atlas() {
     var c = document.createElement("canvas");
     c.width = 2048; c.height = 1024;
@@ -44,31 +48,38 @@
   function earth(scene) {
     var vertex = `
       varying vec3 n;
+      varying vec3 worldN;
       varying vec2 coords;
       void main() {
         n = normalMatrix * normal;
+        worldN = normalize(position);
         coords = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`;
     // The local Three bundle exposes MeshBasicMaterial and its shader hook.
     var surface = new THREE.MeshBasicMaterial({map: atlas()});
+    surface.userData.sun = {value: new THREE.Vector3(-0.35, 0.42, 0.84)};
     surface.onBeforeCompile = function (shader) {
       shader.uniforms.atlas = {value: surface.map};
+      shader.uniforms.sun = surface.userData.sun;
       shader.vertexShader = vertex;
       shader.fragmentShader = `
         varying vec3 n;
+        varying vec3 worldN;
         varying vec2 coords;
         uniform sampler2D atlas;
+        uniform vec3 sun;
         void main() {
           vec3 v = normalize(n);
-          float light = dot(v, normalize(vec3(-.65,.72,.38)));
-          float day = smoothstep(-.49, .92, light);
-          vec3 color = texture2D(atlas, coords).rgb * (.23 + .95 * day);
+          float sunDot = dot(normalize(worldN), normalize(sun));
+          float day = smoothstep(-.08, .16, sunDot);
+          vec3 color = texture2D(atlas, coords).rgb * (.16 + .92 * day);
           color += vec3(.04,.18,.34) * pow(1.-v.z, 2.);
-          color += vec3(.46,.85,1.) * pow(1.-v.z, 9.) * (.48 + day);
+          color += vec3(.46,.85,1.) * pow(1.-v.z, 9.) * (.42 + .58 * day);
           gl_FragColor = vec4(color, 1.);
         }`;
     };
+    scene.userData.earthSurface = surface;
     scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), surface));
     // Back faces lie behind the opaque globe; fade outwards from its limb.
     var air = new THREE.MeshBasicMaterial({transparent: true, depthWrite: false});
@@ -138,9 +149,37 @@
       return depth >= 0 || v.lengthSq() - depth * depth > 1;
     }
 
+    function setSunEcef(sun) {
+      var surface = scene.userData.earthSurface;
+      if (!surface || !sun) return;
+      surface.userData.sun.value.copy(worldDir(sun));
+    }
+
+    function drawTerminator(sun, color) {
+      var ring, i, p, pen = false;
+      if (!sun || !root.RF || !RF.terminatorEcef) return;
+      ring = RF.terminatorEcef({ sunEcef: sun, samples: 96 });
+      ctx.beginPath();
+      for (i = 0; i < ring.length; i++) {
+        p = world(ring[i]);
+        if (!visible(p)) { pen = false; continue; }
+        p = project(p);
+        if (pen) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+        pen = true;
+      }
+      ctx.strokeStyle = color || "#f3e2a0";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     function render() {
+      var sun = root.RF && root.RF.sunEcef ? root.RF.sunEcef().ecef : null;
+      if (sun) setSunEcef(sun);
       renderer.render(scene, camera);
       ctx.clearRect(0, 0, w, h);
+      if (sun) drawTerminator(sun);
     }
     function marker(p, color, r, ring) {
       ctx.save();
@@ -163,7 +202,8 @@
     }
     resize();
     return {camera: camera, scene: scene, ctx: ctx, project: project, visible: visible,
-      render: render, resize: resize, marker: marker};
+      render: render, resize: resize, marker: marker, setSunEcef: setSunEcef,
+      drawTerminator: drawTerminator};
   }
-  root.RFGlobe = {mount: mount, world: world};
+  root.RFGlobe = {mount: mount, world: world, worldDir: worldDir};
 })(window);

@@ -448,5 +448,84 @@ check("pass planner globe controls stay tied to the selected-pass clock",
   fs.readFileSync(path.join(root, "../js/orbit-globe.js"), "utf8").indexOf("passGlobeScrub") >= 0 &&
   fs.readFileSync(path.join(root, "../js/orbit-globe.js"), "utf8").indexOf("scrubPass") >= 0);
 
+near("30 dBi at 12 GHz equivalent HPBW matches the aperture model",
+  RF.equivalentHpbwDeg(30, 12), RF.aperturePatternFeatures(0, RF.equivalentDiameterFromGainM(30, 12), 12, RF.EQUIV_APERTURE_ETA).hpbwDeg, 1e-12);
+check("raising gain narrows the equivalent half-power beam",
+  RF.equivalentHpbwDeg(40, 12) < RF.equivalentHpbwDeg(30, 12),
+  RF.equivalentHpbwDeg(40, 12) + " vs " + RF.equivalentHpbwDeg(30, 12));
+near("fixed-gain equivalent HPBW stays the same when frequency changes",
+  RF.equivalentHpbwDeg(30, 20), RF.equivalentHpbwDeg(30, 12), 1e-9);
+check("fixed-gain equivalent diameter grows when frequency falls",
+  RF.equivalentDiameterFromGainM(30, 8) > RF.equivalentDiameterFromGainM(30, 12));
+
+var beamSite = RF.ecef(47.6, -122.2, RF.RE);
+var beamSat = RF.ecef(0, -119, RF.RE + RF.GEO_H);
+var txBeam = RF.antennaBeamFootprint({
+  originEcef: beamSat, targetEcef: beamSite, gainDbi: 30, fGHz: 12, samples: 72
+});
+check("GEO transmit beam model succeeds", txBeam.ok === true);
+near("GEO transmit boresight meets the Earth at the station",
+  RF.slantRangeEcefKm(txBeam.boresightHit, beamSite), 0, 1e-6);
+var rimEarth = txBeam.rim.filter(function (p) { return p.onEarth; });
+check("GEO transmit beam has Earth footprint samples", rimEarth.length > 8, "hits=" + txBeam.hits);
+var rimAng = (function () {
+  var p = rimEarth[0].ecef;
+  var d = [p[0] - beamSat[0], p[1] - beamSat[1], p[2] - beamSat[2]];
+  var n = Math.hypot(d[0], d[1], d[2]);
+  var c = (d[0] * txBeam.boresightDir[0] + d[1] * txBeam.boresightDir[1] + d[2] * txBeam.boresightDir[2]) / n;
+  return Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI;
+})();
+near("GEO transmit footprint rim is the half-power angle", rimAng, txBeam.halfAngleDeg, 1e-6);
+near("GEO transmit footprint rim lies on the Earth",
+  Math.hypot(rimEarth[0].ecef[0], rimEarth[0].ecef[1], rimEarth[0].ecef[2]), RF.RE, 1e-6);
+var txBeamHi = RF.antennaBeamFootprint({
+  originEcef: beamSat, targetEcef: beamSite, gainDbi: 40, fGHz: 12, samples: 72
+});
+check("raising transmit gain shrinks the half-power angle",
+  txBeamHi.halfAngleDeg < txBeam.halfAngleDeg, txBeamHi.halfAngleDeg + " vs " + txBeam.halfAngleDeg);
+var rxBeam = RF.antennaBeamFootprint({
+  originEcef: beamSite, targetEcef: beamSat, gainDbi: 35, fGHz: 12, samples: 48
+});
+check("ground receive beam is a cone leaving the Earth", rxBeam.ok === true && rxBeam.kind === "cone" && rxBeam.hits === 0,
+  rxBeam.kind + " hits=" + rxBeam.hits);
+check("invalid gain cannot form a beam footprint",
+  RF.antennaBeamFootprint({ originEcef: beamSat, targetEcef: beamSite, gainDbi: NaN, fGHz: 12 }).ok === false);
+
+var sunNoon = RF.sunEcef(new Date("2026-03-20T12:00:00Z"));
+check("March equinox declination is near zero", Math.abs(sunNoon.latDeg) < 1.5, "lat=" + sunNoon.latDeg);
+var sunDec = RF.sunEcef(new Date("2026-12-31T18:00:00Z"));
+check("late-December declination is southern", sunDec.latDeg < -20 && sunDec.latDeg > -24, "lat=" + sunDec.latDeg);
+var term = RF.terminatorEcef({ sunEcef: sunDec.ecef, samples: 96 });
+check("terminator ring includes the closing sample", term.length === 97, "length=" + term.length);
+var termOk = term.every(function (p) {
+  var r = Math.hypot(p[0], p[1], p[2]);
+  var dot = (p[0] * sunDec.ecef[0] + p[1] * sunDec.ecef[1] + p[2] * sunDec.ecef[2]) / RF.RE;
+  return Math.abs(r - RF.RE) < 1e-6 && Math.abs(dot) < 1e-9;
+});
+check("every terminator point is on Earth and 90 deg from the Sun", termOk);
+check("the subsolar point is sunlit", RF.sunlit(RF.ecef(sunDec.latDeg, sunDec.lonDeg, RF.RE), sunDec.ecef));
+check("the antisolar point is in night", !RF.sunlit(RF.ecef(-sunDec.latDeg, sunDec.lonDeg + 180, RF.RE), sunDec.ecef));
+
+check("link budget passes transmit gain and frequency into the Earth view",
+  lbHtml.indexOf("txGainDbi: num(\"gt\")") >= 0 && lbHtml.indexOf("fGHz: num(\"f\")") >= 0);
+check("Earth view draws the antenna beam footprint",
+  earthViewSrc.indexOf("antennaBeamFootprint") >= 0 && earthViewSrc.indexOf("Boresight") >= 0);
+check("Earth view shows equivalent diameter so a frequency change is visible",
+  earthViewSrc.indexOf("txDiameterM") >= 0 && earthViewSrc.indexOf("displayBeam") >= 0);
+near("30 dBi at 12 GHz equivalent diameter",
+  RF.equivalentDiameterFromGainM(30, 12), 0.3390847353097301, 1e-9);
+check("raising frequency at fixed gain shrinks the equivalent diameter",
+  RF.equivalentDiameterFromGainM(30, 20) < RF.equivalentDiameterFromGainM(30, 12));
+check("shared globe draws a day/night terminator",
+  fs.readFileSync(path.join(root, "../js/globe.js"), "utf8").indexOf("terminatorEcef") >= 0);
+check("hero globe labels Earth, orbit, and the link",
+  fs.readFileSync(path.join(root, "../js/hero-globe.js"), "utf8").indexOf("\"Earth\"") >= 0 &&
+  fs.readFileSync(path.join(root, "../js/hero-globe.js"), "utf8").indexOf("\"Orbit\"") >= 0 &&
+  fs.readFileSync(path.join(root, "../js/hero-globe.js"), "utf8").indexOf("\"Link\"") >= 0);
+check("hero globe falls back to 2D without WebGL",
+  fs.readFileSync(path.join(root, "../js/hero-globe.js"), "utf8").indexOf("mount2d") >= 0);
+check("pass planner has no antenna-gain beam input",
+  passHtml.indexOf("dBi") < 0);
+
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);
