@@ -73,7 +73,14 @@
 <div class="read" id="rainRead">Annual exceedance is the percentage of an average year the fade is exceeded, from 0.001% to 5%. Availability is 100 minus that percentage.</div>
 <figcaption><b>Figure 2.</b> Rain attenuation from the P.618 scaling law, using the rain rate exceeded 0.01% of the year. Manual rain mode still plots the typed allowance as a flat reference.</figcaption></figure>
 
-<h2><span>7</span>Equations</h2>
+<h2><span>7</span>Antenna pattern</h2>
+<p class="cap">The budget takes antenna gain, not a measured pattern. The plot is an equivalent uniform circular-aperture model derived from the selected gain and frequency. Switching display units keeps the same physical pattern.</p>
+<details class="pat-details" id="antenna-pattern" open>
+<summary>Polar and Cartesian pattern from the gain inputs</summary>
+<div id="patternPlot"></div>
+</details>
+
+<h2><span>8</span>Equations</h2>
 <div class="eq"><div class="f" data-tex="d=\sqrt{(R_e+h)^2-(R_e\cos\theta)^2}-R_e\sin\theta" data-display></div><div class="n">(1)</div><div class="d">Slant range from elevation. Spherical Earth, Re = 6371 km.</div></div>
 <div class="eq"><div class="f" data-tex="\mathrm{EIRP}=10\log_{10}(P_t)+G_t-L_{\mathrm{OBO}}-L_{\mathrm{feed}}" data-display></div><div class="n">(2)</div><div class="d">EIRP with optional output backoff and feeder loss.</div></div>
 <div class="eq"><div class="f" data-tex="L_{fs}=20\log_{10}(d_{\mathrm{km}})+20\log_{10}(f_{\mathrm{MHz}})+32.4478" data-display></div><div class="n">(3)</div><div class="d">Free-space path loss from the exact speed of light, ITU-R P.525 form.</div></div>
@@ -83,7 +90,7 @@
 <div class="eq"><div class="f" data-tex="(C/N_0)^{-1}=(C/N_0)_{\mathrm{up}}^{-1}+(C/N_0)_{\mathrm{down}}^{-1}" data-display></div><div class="n">(6)</div><div class="d">Optional bent-pipe combination, linear units.</div></div>
 <div class="eq"><div class="f" data-tex="L_{\mathrm{pol}}=-20\log_{10}|\cos\Delta\phi|" data-display></div><div class="n">(7)</div><div class="d">Linear polarization mismatch from tilt angle.</div></div>
 
-<h2><span>8</span>Assumptions and references</h2>
+<h2><span>9</span>Assumptions and references</h2>
 <div class="two"><div>
 <ul class="as">
 <li>Spherical Earth. GEO look angles use the station latitude and longitude and the satellite longitude.</li>
@@ -93,6 +100,7 @@
 <li>DVB-S2 thresholds are the public AWGN values from ETSI EN 302 307-1 Table 13, using the published spectral efficiency for normal frames and no pilots. Implementation loss is added by the user.</li>
 <li>Bent-pipe uplink and downlink atmosphere losses are evaluated at their own frequencies. The two ground terminals are assumed co-located, so they share elevation, rain rate, and station height.</li>
 <li>No scintillation, cloud, interference, or adjacent-channel model.</li>
+<li>The antenna-pattern plot is not a measured cut. Gain and frequency are inverted to an equivalent uniform circular aperture with efficiency η = 0.55, then the existing circular-aperture field is drawn. Blockage, struts, and feed spillover beyond that efficiency are omitted.</li>
 </ul></div>
 <div><ol class="ref">
 <li>ITU-R Recommendation P.525, free-space attenuation.</li>
@@ -109,6 +117,7 @@
 <script src="js/p839-h0.js"></script>
 <script src="js/rf-math.js"></script>
 <script src="js/rf-units.js"></script>
+<script src="js/pattern-plot.js"></script>
 <script src="js/land.js"></script>
 <script src="vendor/three-bundle.min.js"></script>
 <script src="js/globe.js"></script>
@@ -549,9 +558,33 @@
     });
   }
 
+  var patternPlot = window.RFPatternPlot ? RFPatternPlot.mount($("patternPlot"), {
+    sources: [
+      { id: "rx", label: "Receive antenna" },
+      { id: "tx", label: "Transmit antenna" },
+      { id: "up", label: "Uplink antenna" }
+    ],
+    source: "rx"
+  }) : null;
+
+  function updatePattern() {
+    if (!patternPlot) return;
+    var f = num("f"), fup = num("fup"), gr = num("gr"), gt = num("gt"), gtup = num("gtup");
+    function blank(id) { return String($(id).value).trim() === ""; }
+    function src(gain, freq, gainId, freqId) {
+      if (blank(gainId) || blank(freqId) || !isFinite(gain) || !(freq > 0)) return { invalid: "Enter a finite antenna gain and a frequency above zero to draw the pattern." };
+      return { gainDbi: gain, fGHz: freq };
+    }
+    patternPlot.update({
+      assume: "Equivalent-aperture model from the entered gain and frequency. This is not a measured antenna pattern.",
+      bySource: { rx: src(gr, f, "gr", "f"), tx: src(gt, f, "gt", "f"), up: src(gtup, fup, "gtup", "fup") }
+    });
+  }
+
   function update(opts) {
     opts = opts || {};
     var plots = opts.plots !== false;
+    updatePattern();
     var g = validate();
     if (!g) {
       $("mt").textContent = "Invalid input. Previous results are stale until every field is valid.";
@@ -646,12 +679,12 @@
 
   document.querySelectorAll("input, select").forEach(function (el) {
     el.addEventListener("input", function () {
-      if (el.id === "scrub" || el.id === "speed") return;
+      if (el.id === "scrub" || el.id === "speed" || el.closest("#patternPlot")) return;
       passFollow = false;
       update();
     });
     el.addEventListener("change", function () {
-      if (el.id === "scrub" || el.id === "speed") return;
+      if (el.id === "scrub" || el.id === "speed" || el.closest("#patternPlot")) return;
       passFollow = false;
       update();
     });
