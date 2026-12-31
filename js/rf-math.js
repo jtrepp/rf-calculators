@@ -1367,6 +1367,179 @@
     return { site: site, rim: rim, maskDeg: mask, hKm: h, samples: samples };
   }
 
+  function vecAdd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function vecScale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+  function vecCross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+  function vecUnit(a) {
+    var n = vecNorm(a);
+    if (!(n > 0)) return null;
+    return [a[0] / n, a[1] / n, a[2] / n];
+  }
+
+  /* Near intersection of a ray with a sphere centred at the origin. */
+  function raySphereNearKm(origin, dir, radiusKm, minTKm) {
+    var b = vecDot(origin, dir);
+    var c = vecDot(origin, origin) - radiusKm * radiusKm;
+    var disc = b * b - c;
+    var t, root, minT = minTKm == null ? 0 : minTKm;
+    if (!(disc >= 0)) return null;
+    root = Math.sqrt(disc);
+    t = -b - root;
+    if (!(t > minT)) t = -b + root;
+    if (!(t > minT)) return null;
+    return vecAdd(origin, vecScale(dir, t));
+  }
+
+  function axisBasis(axis) {
+    var helper = Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    var u = vecUnit(vecCross(helper, axis));
+    var v;
+    if (!u) return null;
+    v = vecCross(axis, u);
+    return { u: u, v: v };
+  }
+
+  function coneDirection(axis, halfRad, phiRad, basis) {
+    var c = Math.cos(halfRad), s = Math.sin(halfRad);
+    var cp = Math.cos(phiRad), sp = Math.sin(phiRad);
+    return vecUnit([
+      axis[0] * c + (basis.u[0] * cp + basis.v[0] * sp) * s,
+      axis[1] * c + (basis.u[1] * cp + basis.v[1] * sp) * s,
+      axis[2] * c + (basis.u[2] * cp + basis.v[2] * sp) * s
+    ]);
+  }
+
+  /* Half-power beamwidth from the same equivalent uniform circular aperture
+     used by the gain-only pattern plot: η = 0.55, taper p = 0. */
+  function equivalentHpbwDeg(gainDbi, fGHz, eta, p) {
+    var D = equivalentDiameterFromGainM(gainDbi, fGHz, eta, p);
+    var hp;
+    if (!(D > 0) || !(fGHz > 0)) return null;
+    hp = apertureHpbwRad(p == null ? EQUIV_APERTURE_P : p, D, fGHz);
+    return hp == null ? null : hp * R2D;
+  }
+
+  /* Antenna beam from origin toward target.
+     The −3 dB cone uses the equivalent-aperture HPBW. Rays that meet the
+     Earth form a ground footprint; rays that miss Earth stay on the cone. */
+  function antennaBeamFootprint(opts) {
+    opts = opts || {};
+    var origin = opts.originEcef;
+    var target = opts.targetEcef;
+    var re = opts.re == null ? RE : opts.re;
+    var samples = opts.samples == null ? 72 : Math.max(8, Math.round(opts.samples));
+    var gain = opts.gainDbi;
+    var f = opts.fGHz;
+    var D, hpbwDeg, halfRad, axis, basis, range, coneLen, i, phi, dir, hit, rim, hits, kind;
+    if (!origin || !target) return { ok: false, error: "Beam geometry needs an origin and a target." };
+    D = equivalentDiameterFromGainM(gain, f, opts.eta, opts.p);
+    if (!(D > 0)) return { ok: false, error: "Enter a finite antenna gain and a frequency above zero." };
+    hpbwDeg = equivalentHpbwDeg(gain, f, opts.eta, opts.p);
+    halfRad = hpbwDeg == null ? Math.PI / 2 : 0.5 * hpbwDeg * D2R;
+    axis = vecUnit(vecSub(target, origin));
+    if (!axis) return { ok: false, error: "The antenna origin and target coincide." };
+    basis = axisBasis(axis);
+    if (!basis) return { ok: false, error: "The boresight basis could not be formed." };
+    range = vecNorm(vecSub(target, origin));
+    coneLen = opts.coneLengthKm > 0 ? opts.coneLengthKm : range;
+    rim = [];
+    hits = 0;
+    for (i = 0; i <= samples; i++) {
+      phi = 2 * Math.PI * i / samples;
+      dir = coneDirection(axis, halfRad, phi, basis);
+      hit = dir ? raySphereNearKm(origin, dir, re, 1e-4) : null;
+      if (hit) {
+        hits++;
+        rim.push({ ecef: hit, onEarth: true, dir: dir });
+      } else {
+        rim.push({
+          ecef: vecAdd(origin, vecScale(dir || axis, coneLen)),
+          onEarth: false,
+          dir: dir || axis
+        });
+      }
+    }
+    kind = hits === rim.length ? "ground" : hits === 0 ? "cone" : "mixed";
+    return {
+      ok: true,
+      gainDbi: gain,
+      fGHz: f,
+      diameterM: D,
+      hpbwDeg: hpbwDeg,
+      halfAngleDeg: halfRad * R2D,
+      undefinedHpbw: hpbwDeg == null,
+      origin: origin,
+      target: target,
+      boresightDir: axis,
+      boresightHit: raySphereNearKm(origin, axis, re, 1e-4),
+      rangeKm: range,
+      rim: rim,
+      hits: hits,
+      samples: samples,
+      kind: kind
+    };
+  }
+
+  /* Approximate geocentric Sun direction in ECEF.
+     Low-precision solar coordinates, adequate for a day/night terminator. */
+  function sunEcef(date) {
+    var when = date instanceof Date ? date : new Date();
+    var jd = when.getTime() / 86400000 + 2440587.5;
+    var n = jd - 2451545.0;
+    var L = (280.460 + 0.9856474 * n) % 360;
+    var g = ((357.528 + 0.9856003 * n) % 360) * D2R;
+    var lambda, eps, ra, dec, gmst, lon, lat;
+    if (L < 0) L += 360;
+    lambda = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * D2R;
+    eps = (23.439 - 4e-7 * n) * D2R;
+    ra = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda));
+    dec = Math.asin(clamp(Math.sin(eps) * Math.sin(lambda), -1, 1));
+    gmst = ((280.46061837 + 360.98564736629 * n) % 360) * D2R;
+    lon = (ra - gmst) * R2D;
+    lat = dec * R2D;
+    while (lon > 180) lon -= 360;
+    while (lon < -180) lon += 360;
+    return {
+      latDeg: lat,
+      lonDeg: lon,
+      decDeg: lat,
+      ecef: ecef(lat, lon, 1),
+      jd: jd
+    };
+  }
+
+  /* Terminator ring: Earth points 90° from the subsolar direction. */
+  function terminatorEcef(opts) {
+    opts = opts || {};
+    var re = opts.re == null ? RE : opts.re;
+    var samples = opts.samples == null ? 96 : Math.max(12, Math.round(opts.samples));
+    var sun = opts.sunEcef || (opts.date ? sunEcef(opts.date).ecef : sunEcef().ecef);
+    var axis = vecUnit(sun);
+    var basis, pts = [], i, phi, p;
+    if (!axis) return [];
+    basis = axisBasis(axis);
+    if (!basis) return [];
+    for (i = 0; i <= samples; i++) {
+      phi = 2 * Math.PI * i / samples;
+      p = [
+        re * (basis.u[0] * Math.cos(phi) + basis.v[0] * Math.sin(phi)),
+        re * (basis.u[1] * Math.cos(phi) + basis.v[1] * Math.sin(phi)),
+        re * (basis.u[2] * Math.cos(phi) + basis.v[2] * Math.sin(phi))
+      ];
+      pts.push(p);
+    }
+    return pts;
+  }
+
+  function sunlit(ecefPoint, sunDir) {
+    var p = vecUnit(ecefPoint);
+    var s = vecUnit(sunDir);
+    if (!p || !s) return false;
+    return vecDot(p, s) > 0;
+  }
+
   return {
     RE: RE, RE_RAIN: RE_RAIN, GEO_H: GEO_H, MU: MU, C_KM: C_KM, C_M: C_M, K_B: K_B, K_DB: K_DB,
     D2R: D2R, R2D: R2D, OMEGA_E: OMEGA_E, FSPL_K: FSPL_K,
@@ -1444,6 +1617,12 @@
     raySphereFarKm: raySphereFarKm,
     inertialToEcef: inertialToEcef,
     sampleOrbitTrackEcef: sampleOrbitTrackEcef,
-    elevationMaskCone: elevationMaskCone
+    elevationMaskCone: elevationMaskCone,
+    raySphereNearKm: raySphereNearKm,
+    equivalentHpbwDeg: equivalentHpbwDeg,
+    antennaBeamFootprint: antennaBeamFootprint,
+    sunEcef: sunEcef,
+    terminatorEcef: terminatorEcef,
+    sunlit: sunlit
   };
 });
