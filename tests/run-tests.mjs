@@ -277,6 +277,103 @@ var siteJs = fs.readFileSync(path.join(root, "../js/site.js"), "utf8");
 check("shared links restore hash values after preset handlers run", siteJs.indexOf("notifyInputs(true)") >= 0 && siteJs.indexOf("applyUnitsFromHash") >= 0);
 check("hash writes keep canonical input values", siteJs.indexOf("RFUnits.canonicalText") >= 0);
 check("antenna pattern binds frequency and diameter units", fs.readFileSync(path.join(root, "../antenna-pattern.html"), "utf8").indexOf('canonical:"GHz"') >= 0);
+
+var eqD = RF.equivalentDiameterFromGainM(35, 12, RF.EQUIV_APERTURE_ETA, 0);
+check("35 dBi at 12 GHz yields a positive equivalent diameter", eqD > 0, "D=" + eqD);
+near("equivalent diameter recovers the entered gain", RF.dishGainDbi(eqD, 12, RF.EQUIV_APERTURE_ETA, 0), 35, 1e-9);
+var eqDlin = RF.equivalentDiameterFromGainM(RFUnits.toCanonical("ratio", RFUnits.fromCanonical("ratio", 35, "dBi", "linear"), "linear", "dBi"), 12, RF.EQUIV_APERTURE_ETA, 0);
+near("linear-gain unit conversion keeps the equivalent diameter", eqDlin, eqD, 1e-12);
+var eqDmhz = RF.equivalentDiameterFromGainM(35, RFUnits.toCanonical("frequency", 12000, "MHz", "GHz"), RF.EQUIV_APERTURE_ETA, 0);
+near("MHz-to-GHz conversion keeps the equivalent diameter", eqDmhz, eqD, 1e-12);
+
+var hpD = RF.equivalentDiameterFromHpbwM(1.0, 12, 0);
+var hpBack = RF.apertureHpbwRad(0, hpD, 12);
+near("1 deg beamwidth inversion recovers the half-power width", hpBack * 180 / Math.PI, 1.0, 1e-6);
+check("beamwidth of 180 deg or more is rejected", RF.equivalentDiameterFromHpbwM(180, 12, 0) == null);
+check("non-positive gain cannot form an equivalent aperture", RF.equivalentDiameterFromGainM(NaN, 12) == null);
+check("zero frequency cannot form an equivalent aperture", RF.equivalentDiameterFromGainM(35, 0) == null);
+
+var feat35 = RF.aperturePatternFeatures(0, eqD, 12, RF.EQUIV_APERTURE_ETA);
+near("35 dBi equivalent peak gain", feat35.peakGainDbi, 35, 1e-9);
+check("35 dBi equivalent beam has a half-power width", feat35.hpbwDeg > 0.5 && feat35.hpbwDeg < 8, "hpbw=" + feat35.hpbwDeg);
+check("35 dBi equivalent beam has first-null angles", feat35.firstNullDeg > feat35.hpbwDeg / 2, "null=" + feat35.firstNullDeg);
+near("uniform equivalent first sidelobe", feat35.firstSidelobeDb, -17.6, 0.15);
+check("uniform equivalent first sidelobe lies outside the first null", feat35.firstSidelobeDeg > feat35.firstNullDeg);
+
+var cut = RF.sampleApertureCut(0, eqD, 12, -10, 10, 361);
+check("pattern cut uses the requested sample count", cut.count === 361 && cut.thetaDeg.length === 361);
+near("pattern cut is 0 dB on boresight", cut.db[180], 0, 1e-9);
+var bounded = RF.sampleApertureCut(0, eqD, 12, -90, 90, 5000);
+check("pattern samples stay bounded", bounded.count === RF.PATTERN_SAMPLE_MAX);
+
+var drawn = RF.equivalentAperturePattern({ gainDbi: 35, fGHz: 12 });
+check("gain-only pattern model succeeds", drawn.ok === true && drawn.source === "gain");
+near("gain-only pattern reports the entered peak gain", drawn.features.peakGainDbi, 35, 1e-12);
+check("gain-only assumptions state the equivalent-aperture model", drawn.assumptions.join(" ").indexOf("not a measured pattern") >= 0);
+check("invalid gain is rejected by the pattern model", RF.equivalentAperturePattern({ gainDbi: NaN, fGHz: 12 }).ok === false);
+check("invalid frequency is rejected by the pattern model", RF.equivalentAperturePattern({ gainDbi: 35, fGHz: 0 }).ok === false);
+
+var broad = RF.equivalentAperturePattern({ gainDbi: 0, fGHz: 12 });
+check("0 dBi equivalent pattern still draws", broad.ok === true);
+check("0 dBi equivalent beam reports a missing forward-hemisphere null or beamwidth",
+  broad.features.hpbwDeg == null || broad.features.firstNullDeg == null,
+  JSON.stringify(broad.features));
+check("broad beam opens the full forward cut", broad.limitDeg === 90);
+check("broad-beam notes mention the forward hemisphere", broad.assumptions.join(" ").indexOf("forward hemisphere") >= 0);
+
+var fromBw = RF.equivalentAperturePattern({ hpbwDeg: 1.0 });
+check("beamwidth-only pattern model succeeds", fromBw.ok === true && fromBw.source === "hpbw");
+near("beamwidth-only pattern matches the entered half-power width", fromBw.features.hpbwDeg, 1.0, 1e-6);
+
+var beam60 = RF.equivalentAperturePattern({ gainDbi: 60, fGHz: 12 });
+check("60 dBi main-beam view succeeds", beam60.ok === true);
+near("60 dBi equivalent half-power beamwidth", beam60.features.hpbwDeg, 0.137, 0.002);
+check("60 dBi main-beam view scales below 1 deg", beam60.limitDeg < 1, "limit=" + beam60.limitDeg);
+check("60 dBi main-beam view is not stuck at the old 12 deg floor", beam60.limitDeg < 12, "limit=" + beam60.limitDeg);
+check("60 dBi main-beam view still covers the first sidelobe",
+  beam60.limitDeg > beam60.features.firstSidelobeDeg,
+  "limit=" + beam60.limitDeg + " sll=" + beam60.features.firstSidelobeDeg);
+var hpSamples = beam60.samples.thetaDeg.filter(function (th) {
+  return Math.abs(th) <= beam60.features.hpbwDeg / 2 + 1e-12;
+}).length;
+check("60 dBi main-beam cut resolves the half-power width", hpSamples >= 8, "samples=" + hpSamples);
+
+var beam42 = RF.equivalentAperturePattern({ gainDbi: 42, fGHz: 12 });
+check("42 dBi main-beam view scales with the beam", beam42.limitDeg < 12 && beam42.limitDeg > beam42.features.hpbwDeg,
+  "limit=" + beam42.limitDeg + " hpbw=" + beam42.features.hpbwDeg);
+var beam35 = RF.equivalentAperturePattern({ gainDbi: 35, fGHz: 12 });
+check("35 dBi main-beam view scales with the beam", beam35.limitDeg < 12 && beam35.limitDeg > beam35.features.firstSidelobeDeg,
+  "limit=" + beam35.limitDeg);
+
+var full60 = RF.equivalentAperturePattern({ gainDbi: 60, fGHz: 12, fullCut: true });
+check("60 dBi full cut stays on the forward hemisphere", full60.ok === true && full60.limitDeg === 90);
+check("60 dBi full-cut samples stay bounded", full60.samples.count <= RF.PATTERN_DRAW_SAMPLE_MAX, "count=" + full60.samples.count);
+var fullPeaks = 0, pi;
+for (pi = 1; pi < full60.samples.db.length - 1; pi++) {
+  if (full60.samples.db[pi] > full60.samples.db[pi - 1] && full60.samples.db[pi] >= full60.samples.db[pi + 1] && full60.samples.db[pi] > -30) fullPeaks++;
+}
+check("60 dBi full cut resolves several sidelobe peaks", fullPeaks >= 7, "peaks=" + fullPeaks);
+var peakIdx = 0, si;
+for (si = 1; si < full60.samples.db.length; si++) if (full60.samples.db[si] > full60.samples.db[peakIdx]) peakIdx = si;
+near("60 dBi full cut keeps the main peak", full60.samples.db[peakIdx], 0, 0.05);
+near("60 dBi full-cut peak stays on boresight", full60.samples.thetaDeg[peakIdx], 0, 1e-9);
+var slWin = full60.samples.thetaDeg.map(function (th, idx) {
+  return { th: th, db: full60.samples.db[idx] };
+}).filter(function (s) {
+  return Math.abs(Math.abs(s.th) - full60.features.firstSidelobeDeg) <= 0.02;
+});
+var slPeak = slWin.reduce(function (best, s) { return s.db > best ? s.db : best; }, -300);
+near("60 dBi full cut resolves the first sidelobe", slPeak, full60.features.firstSidelobeDb, 0.6);
+check("narrow-beam scaling helper matches the drawn 60 dBi limit",
+  RF.patternViewLimitDeg(beam60.features, false) === beam60.limitDeg);
+
+var lbHtml = fs.readFileSync(path.join(root, "../link-budget.html"), "utf8");
+var gtPatHtml = fs.readFileSync(path.join(root, "../gt-noise.html"), "utf8");
+var pebHtml = fs.readFileSync(path.join(root, "../pointing-error-budget.html"), "utf8");
+check("link budget loads the shared pattern plot", lbHtml.indexOf("js/pattern-plot.js") >= 0 && lbHtml.indexOf("id=\"patternPlot\"") >= 0);
+check("G/T page loads the shared pattern plot", gtPatHtml.indexOf("js/pattern-plot.js") >= 0 && gtPatHtml.indexOf("id=\"patternPlot\"") >= 0);
+check("pointing error budget loads the shared pattern plot", pebHtml.indexOf("js/pattern-plot.js") >= 0 && pebHtml.indexOf("id=\"patternPlot\"") >= 0);
+check("pattern plot stays SVG and does not require WebGL", fs.readFileSync(path.join(root, "../js/pattern-plot.js"), "utf8").indexOf("WebGL") < 0);
 check("Doppler binds carrier and loop-bandwidth units", dopHtml.indexOf('canonical:"Hz"') >= 0 && dopHtml.indexOf('canonical:"GHz"') >= 0);
 
 console.log(passed + " passed, " + failed + " failed");
