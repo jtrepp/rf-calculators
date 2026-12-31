@@ -13,6 +13,45 @@
     return site.clone().add(link.clampLength(0, limit));
   }
 
+  function distEcef(a, b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  }
+
+  function raanNearSatellite(satEcef, hKm, incDeg, tSec) {
+    var best = 0, bestD = Infinity, raan, track, i, d;
+    var gmst = RF.gmstRad(tSec || 0);
+    for (raan = -180; raan < 180; raan += 4) {
+      track = RF.sampleOrbitTrackEcef({ hKm: hKm, incDeg: incDeg, raanDeg: raan, gmstRad: gmst, samples: 72 });
+      for (i = 0; i < track.length; i++) {
+        d = distEcef(satEcef, track[i]);
+        if (d < bestD) { bestD = d; best = raan; }
+      }
+    }
+    return best;
+  }
+
+  function sampleGeoArcEcef(hKm, samples) {
+    var n = samples == null ? 180 : samples;
+    var pts = [], i;
+    for (i = 0; i <= n; i++) pts.push(RF.ecef(0, 360 * i / n, RF.RE + hKm));
+    return pts;
+  }
+
+  function linkOrbitEcef(s, satEcef, tSec) {
+    if (s.mode === "geo" || s.h > 8000) return sampleGeoArcEcef(s.mode === "geo" ? RF.GEO_H : s.h, 180);
+    var raan = s.followOrbit ? s.raan : raanNearSatellite(satEcef, s.h, s.inc, tSec);
+    return RF.sampleOrbitTrackEcef({
+      hKm: s.h, incDeg: s.inc, raanDeg: raan, tSec: tSec || 0, samples: 180
+    });
+  }
+
+  function displayOrbit(orbitEcef, satTrue, satDraw, high) {
+    var pts = (orbitEcef || []).map(worldOf);
+    if (!high || !satTrue || !satDraw) return pts;
+    var scale = satDraw.length() / Math.max(1e-6, satTrue.length());
+    return pts.map(function (v) { return v.clone().multiplyScalar(scale); });
+  }
+
   function mountFallback(canvas, hud) {
     var host = canvas.parentNode;
     var view = document.createElement("canvas");
@@ -66,24 +105,63 @@
     }
 
     var placed = [];
-    function label(p, text, color, dx, dy) {
-      var q = project(p);
-      if (q.x < 0 || q.x > w || q.y < 0 || q.y > h) return;
+    function occupy(p, rx, ry) {
+      placed.push({ x: p.x - rx, y: p.y - ry, w: rx * 2, h: (ry || rx) * 2, marker: true });
+    }
+    function boxOverlap(ax, ay, aw, ah, b) {
+      var ox = Math.min(ax + aw, b.x + b.w) - Math.max(ax, b.x);
+      var oy = Math.min(ay + ah, b.y + (b.h || 24)) - Math.max(ay, b.y);
+      return ox > 0 && oy > 0 ? ox * oy : 0;
+    }
+    function labelNear(p, text, color, prefer) {
+      var q = p.x != null && p.z == null && p.y != null && p.r == null ? p : project(p);
+      if (q.x < -20 || q.x > w + 20 || q.y < -20 || q.y > h + 20) return;
       g.font = "600 " + (w < 600 ? 13 : 15) + "px Helvetica, Arial, sans-serif";
       var width = g.measureText(text).width + 16;
-      var x = Math.max(6, Math.min(w - width - 6, q.x + (dx == null ? 10 : dx)));
-      var y = Math.max(8, Math.min(h - 28, q.y + (dy == null ? -22 : dy)));
-      var tries = 0;
-      while (placed.some(function (b) {
-        return x < b.x + b.w + 4 && x + width + 4 > b.x && y < b.y + 28 && y + 28 > b.y;
-      }) && tries < 6) {
-        y = Math.max(8, Math.min(h - 28, y + (tries % 2 ? -30 : 30)));
-        tries++;
+      var height = 24;
+      var offsets = (prefer || []).concat([
+        [0, -22], [0, 22], [28, -16], [-28, -16], [28, 18], [-28, 18],
+        [0, -40], [0, 40], [48, -20], [-48, -20], [48, 22], [-48, 22], [56, 0], [-56, 0]
+      ]);
+      var chosen = null, i, x, y, score, markerHit, best = null, bestScore = Infinity;
+      function scoreAt(bx, by) {
+        var total = 0, markers = 0;
+        placed.forEach(function (b) {
+          var hit = boxOverlap(bx, by, width, height, b);
+          total += hit;
+          if (b.marker) markers += hit;
+        });
+        return { total: total, markers: markers };
       }
-      placed.push({ x: x, y: y, w: width });
+      for (i = 0; i < offsets.length; i++) {
+        x = q.x + offsets[i][0] - width / 2;
+        y = q.y + offsets[i][1] - height / 2;
+        if (x < 6 || y < 6 || x + width > w - 6 || y + height > h - 6) continue;
+        score = scoreAt(x, y);
+        if (score.total === 0) { chosen = { x: x, y: y }; break; }
+        if (score.markers === 0 && score.total < bestScore) {
+          bestScore = score.total;
+          best = { x: x, y: y };
+        }
+      }
+      if (!chosen) chosen = best;
+      if (!chosen) {
+        for (i = 0; i < offsets.length; i++) {
+          x = Math.max(6, Math.min(w - width - 6, q.x + offsets[i][0] - width / 2));
+          y = Math.max(6, Math.min(h - height - 6, q.y + offsets[i][1] - height / 2));
+          score = scoreAt(x, y);
+          markerHit = score.markers * 8 + score.total;
+          if (markerHit < bestScore) { bestScore = markerHit; best = { x: x, y: y }; }
+        }
+        chosen = best || {
+          x: Math.max(6, Math.min(w - width - 6, q.x - width / 2)),
+          y: Math.max(6, Math.min(h - height - 6, q.y - 28))
+        };
+      }
+      placed.push({ x: chosen.x, y: chosen.y, w: width, h: height });
       g.fillStyle = "#071327ec";
-      g.fillRect(x, y, width, 24);
-      g.fillStyle = color; g.textBaseline = "middle"; g.fillText(text, x + 8, y + 12);
+      g.fillRect(chosen.x, chosen.y, width, height);
+      g.fillStyle = color; g.textBaseline = "middle"; g.fillText(text, chosen.x + 8, chosen.y + 12);
     }
 
     function orientToScene() {
@@ -133,13 +211,19 @@
         var s = project(scene.site);
         g.beginPath(); g.arc(s.x, s.y, 5, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
         g.strokeStyle = "#ffcf60"; g.lineWidth = 1.6; g.stroke();
-        label(scene.site, "Station", "#ffcf60", -78, 16);
+        occupy(s, 10, 10);
       }
       if (scene.sat && visiblePoint(scene.satDraw || scene.sat)) {
         var satP = scene.satDraw || scene.sat;
         var t = project(satP);
         g.fillStyle = "#edfaff"; g.fillRect(t.x - 5, t.y - 5, 10, 10);
-        label(satP, scene.satName || "Satellite", "#92e2ff", 12, -28);
+        occupy(t, 12, 12);
+      }
+      if (scene.site && visiblePoint(scene.site)) {
+        labelNear(scene.site, "Station", "#ffcf60", [[0, 18], [0, -18], [24, 14], [-24, 14], [24, -14], [-24, -14]]);
+      }
+      if (scene.sat && visiblePoint(scene.satDraw || scene.sat)) {
+        labelNear(scene.satDraw || scene.sat, scene.satName || "Satellite", "#92e2ff", [[0, -18], [22, -14], [-22, -14], [0, 18], [26, 8], [-26, 8]]);
       }
     }
 
@@ -159,16 +243,13 @@
       var sat = worldOf(pos);
       var look = RF.lookFromSite(s.lat, s.lon, pos);
       var cone = RF.elevationMaskCone({ latDeg: s.lat, lonDeg: s.lon, maskDeg: s.elMin, hKm: s.h, samples: 64 });
-      var orbit = null;
-      if (s.followOrbit) {
-        orbit = RF.sampleOrbitTrackEcef({ hKm: s.h, incDeg: s.inc, raanDeg: s.raan, tSec: time, samples: 180 }).map(worldOf);
-      }
       var satDraw = sat;
       var maskRim = cone.rim.map(worldOf);
       if (s.h > 8000) {
         satDraw = shortenToward(site, sat, 1.8);
         maskRim = maskRim.map(function (v) { return shortenToward(site, v, 0.55); });
       }
+      var orbit = displayOrbit(linkOrbitEcef(s, pos, time), sat, satDraw, s.h > 8000);
       return {
         site: site, sat: sat, satDraw: satDraw, orbit: orbit,
         maskRim: maskRim,
@@ -240,6 +321,7 @@
     }).observe(view);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("resize", function () { draw(); });
+    if ("ResizeObserver" in window) new ResizeObserver(function () { draw(); }).observe(view);
 
     var api = {
       fallback: true,
@@ -303,6 +385,7 @@
     }
 
     function fit() {
+      if (!(w > 2 && h > 2) || !state || !site) return;
       var low = state.h <= 5000, phone = w < 600;
       var along = horizon;
       if (state.followOrbit) {
@@ -317,8 +400,10 @@
       var radius;
       if (low) {
         var extent = state.followOrbit ? Math.sqrt(Math.pow(1 + state.h / RE, 2) - 1) : sat.distanceTo(site);
-        radius = Math.min(h * 1.72, (w / 2 - 42) / Math.max(0.1, extent), h * 0.3 * RE / state.h);
-        controls.target.copy(site).addScaledVector(camera.up, 0.08 * h / radius);
+        extent = Math.max(extent, sat.distanceTo(site), 0.12);
+        var pad = phone ? 52 : 56;
+        radius = Math.min(h * 1.48, (w / 2 - pad) / extent, (h / 2 - pad) / (extent * 0.92), h * 0.30 * RE / Math.max(state.h, 200));
+        controls.target.copy(site).addScaledVector(camera.up, 0.06 * h / Math.max(radius, 1));
       } else {
         var x = sat.dot(right), y = sat.dot(camera.up);
         var left = Math.min(-1, x), bottom = Math.min(-1, y);
@@ -326,11 +411,42 @@
         radius = Math.min((w - 100) / width, (h - (phone ? 90 : 52)) / height);
         controls.target.copy(right).multiplyScalar(left + width / 2).addScaledVector(camera.up, bottom + height / 2);
       }
+      if (!(radius > 1)) radius = Math.max(40, Math.min(w, h) * 0.35);
       camera.aspect = w / h;
       camera.fov = 2 * Math.atan(h / (64 * radius)) / rad;
+      if (!isFinite(camera.fov) || camera.fov < 1.2) camera.fov = 8;
+      if (low && camera.fov > 36) camera.fov = 36;
       camera.position.copy(controls.target).addScaledVector(eye, 32);
       camera.updateProjectionMatrix();
       controls.update();
+      if (low) keepInFrame();
+    }
+
+    function keepInFrame(depth) {
+      depth = depth || 0;
+      if (!site || !sat || !(w > 2 && h > 2) || depth > 6) return;
+      var pad = w < 600 ? 56 : 58;
+      var pts = [site, sat], i, p;
+      var cx = w / 2, cy = h / 2, scale = 1;
+      var minX = w, minY = h, maxX = 0, maxY = 0, n = 0;
+      for (i = 0; i < pts.length; i++) {
+        p = view.project(pts[i]);
+        if (!isFinite(p.x) || !isFinite(p.y)) continue;
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        scale = Math.max(scale,
+          Math.abs(p.x - cx) / Math.max(1, w / 2 - pad),
+          Math.abs(p.y - cy) / Math.max(1, h / 2 - pad));
+        n++;
+      }
+      if (!n) return;
+      if (minX >= pad && minY >= pad && maxX <= w - pad && maxY <= h - pad) return;
+      if (!(scale > 1.01)) scale = 1.08;
+      camera.fov = Math.min(36, Math.max(camera.fov * Math.max(scale, 1.12) * 1.04, camera.fov + 1.2));
+      if (!isFinite(camera.fov) || camera.fov < 1.2) camera.fov = 8;
+      camera.updateProjectionMatrix();
+      controls.update();
+      if (camera.fov < 35.5) keepInFrame(depth + 1);
     }
 
     function fitOrbit() {
@@ -373,26 +489,67 @@
     }
 
     var placed = [];
-    function overlaps(x, y, width) {
-      return placed.some(function (b) {
-        return x < b.x + b.w + 4 && x + width + 4 > b.x && y < b.y + 32 && y + 32 > b.y;
-      });
+    function occupy(p, rx, ry) {
+      placed.push({ x: p.x - rx, y: p.y - ry, w: rx * 2, h: (ry || rx) * 2, marker: true });
     }
-    function label(p, text, color, dx, dy) {
-      if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) return;
+    function boxOverlap(ax, ay, aw, ah, b) {
+      var ox = Math.min(ax + aw, b.x + b.w) - Math.max(ax, b.x);
+      var oy = Math.min(ay + ah, b.y + (b.h || 28)) - Math.max(ay, b.y);
+      return ox > 0 && oy > 0 ? ox * oy : 0;
+    }
+    function labelNear(p, text, color, prefer) {
+      if (!p || p.x < -24 || p.x > w + 24 || p.y < -24 || p.y > h + 24) return;
       g.font = "600 " + (w < 600 ? 13 : 15) + "px Helvetica, Arial, sans-serif";
       var width = g.measureText(text).width + 18;
-      var x = Math.max(6, Math.min(w - width - 6, p.x + dx - width / 2));
-      var y = Math.max(6, Math.min(h - 34, p.y + dy - 14));
-      var tries = 0;
-      while (overlaps(x, y, width) && tries < 8) {
-        y = Math.max(6, Math.min(h - 34, y + (tries % 2 ? -34 : 34)));
-        tries++;
+      var height = 28;
+      var offsets = (prefer || []).concat([
+        [0, -28], [0, 28], [36, -18], [-36, -18], [36, 20], [-36, 20],
+        [0, -48], [0, 48], [56, -22], [-56, -22], [56, 24], [-56, 24],
+        [64, 0], [-64, 0], [44, -40], [-44, -40], [44, 40], [-44, 40]
+      ]);
+      var chosen = null, i, x, y, score, best = null, bestScore = Infinity;
+      function scoreAt(bx, by) {
+        var total = 0, markers = 0;
+        placed.forEach(function (b) {
+          var hit = boxOverlap(bx, by, width, height, b);
+          total += hit;
+          if (b.marker) markers += hit;
+        });
+        return { total: total, markers: markers };
       }
-      placed.push({ x: x, y: y, w: width });
+      for (i = 0; i < offsets.length; i++) {
+        x = p.x + offsets[i][0] - width / 2;
+        y = p.y + offsets[i][1] - height / 2;
+        if (x < 6 || y < 6 || x + width > w - 6 || y + height > h - 6) continue;
+        score = scoreAt(x, y);
+        if (score.total === 0) { chosen = { x: x, y: y }; break; }
+        if (score.markers === 0 && score.total < bestScore) {
+          bestScore = score.total;
+          best = { x: x, y: y };
+        }
+      }
+      if (!chosen) chosen = best;
+      if (!chosen) {
+        bestScore = Infinity;
+        for (i = 0; i < offsets.length; i++) {
+          x = Math.max(6, Math.min(w - width - 6, p.x + offsets[i][0] - width / 2));
+          y = Math.max(6, Math.min(h - height - 6, p.y + offsets[i][1] - height / 2));
+          score = scoreAt(x, y);
+          score = score.markers * 8 + score.total;
+          if (score < bestScore) { bestScore = score; best = { x: x, y: y }; }
+        }
+        chosen = best || {
+          x: Math.max(6, Math.min(w - width - 6, p.x - width / 2)),
+          y: Math.max(6, Math.min(h - height - 6, p.y - 32))
+        };
+      }
+      placed.push({ x: chosen.x, y: chosen.y, w: width, h: height });
       g.fillStyle = "#071327ec";
-      g.beginPath(); g.roundRect(x, y, width, 28, 6); g.fill();
-      g.fillStyle = color; g.textBaseline = "middle"; g.fillText(text, x + 9, y + 15);
+      g.beginPath(); g.roundRect(chosen.x, chosen.y, width, height, 6); g.fill();
+      g.fillStyle = color; g.textBaseline = "middle"; g.fillText(text, chosen.x + 9, chosen.y + 15);
+    }
+    function label(p, text, color, dx, dy) {
+      labelNear(p, text, color, [[dx || 0, dy || -18], [0, -20], [0, 20], [24, -14], [-24, -14]]);
     }
 
     function spacecraft(p) {
@@ -452,7 +609,8 @@
       }
       if (best) {
         var gold = "#ffcf60";
-        label(best, (state.maskDeg != null ? state.maskDeg : state.elMin).toFixed(0) + "° mask", gold, 0, -18);
+        labelNear(best, (state.maskDeg != null ? state.maskDeg : state.elMin).toFixed(0) + "° mask", gold,
+          [[0, -22], [22, -18], [-22, -18], [0, 22], [26, 10], [-26, 10]]);
       }
     }
 
@@ -463,8 +621,11 @@
       var dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
       var low = state.h <= 5000, phone = w < 600;
       var sign = dx >= 0 ? 1 : -1;
+      var siteVisible = view.visible(site), satVisible = view.visible(sat);
+      if (siteVisible) occupy(a, 16, 16);
+      if (satVisible) occupy(b, phone ? 38 : 46, phone ? 22 : 26);
       drawMaskCone();
-      if (view.visible(site) && view.visible(sat)) {
+      if (siteVisible && satVisible) {
         var up = site.clone().normalize();
         var horiz = satTrue.clone().sub(site).projectOnPlane(up);
         if (horiz.lengthSq() < 1e-12) horiz = horizon.clone();
@@ -489,7 +650,9 @@
             for (var i = 1; i < projected.length; i++) g.lineTo(projected[i].x, projected[i].y);
             g.strokeStyle = gold; g.lineWidth = 3; g.stroke();
             var mid = projected[Math.floor(projected.length / 2)];
-            label(mid, elevation.toFixed(1) + "°", gold, low ? sign * 16 : phone ? 25 : 12, low ? 21 : 0);
+            labelNear(mid, elevation.toFixed(1) + "°", gold, [
+              [sign * 28, 16], [sign * 32, -18], [-sign * 30, 18], [0, 28], [0, -30], [sign * 36, 0], [-sign * 36, 8]
+            ]);
           }
         }
         if (elevation <= 0) g.setLineDash([5, 5]);
@@ -499,18 +662,29 @@
           var end = Math.atan2(dy, dx);
           function at(t, r) { return { x: a.x + r * Math.cos(t), y: a.y + r * Math.sin(t) }; }
           var offset = sign * (23 + 36 * Math.abs(dy / length));
-          label(at(end, length * 0.65), range.toFixed(0) + " km", "#ecf8ff", dy / length * offset, -dx / length * offset);
+          labelNear(at(end, length * 0.65), range.toFixed(0) + " km", "#ecf8ff",
+            [[dy / length * offset, -dx / length * offset], [0, -18], [0, 18]]);
         } else if (scenario && length > 110) {
-          label({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, range.toFixed(0) + " km", "#ecf8ff", 0, -16);
+          labelNear({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, range.toFixed(0) + " km", "#ecf8ff",
+            [[0, -16], [0, 16], [18, -12], [-18, -12]]);
         }
       }
-      if (view.visible(site)) {
-        view.marker(a, gold, 5, true);
-        label(a, "Station", gold, scenario ? -48 : (low || phone ? 0 : -56), scenario ? 36 : (low || phone ? 34 : -24));
+      if (siteVisible) view.marker(a, gold, 5, true);
+      if (satVisible) spacecraft(b);
+      if (siteVisible) {
+        var awaySiteX = length > 1 ? -dx / length : 0, awaySiteY = length > 1 ? -dy / length : 1;
+        labelNear(a, "Station", gold, [
+          [0, 36],
+          [awaySiteX * 38, awaySiteY * 30 + 8],
+          [-40, 22], [40, 22], [0, -38], [-42, 0], [42, 0], [-32, -26], [32, -26]
+        ]);
       }
-      if (view.visible(sat)) {
-        spacecraft(b);
-        label(b, satName, blue, scenario ? 52 : (low || !phone ? 0 : 66), scenario ? -38 : (low || !phone ? -34 : 0));
+      if (satVisible) {
+        var outX = length > 1 ? dx / length : 0, outY = length > 1 ? dy / length : -1;
+        labelNear(b, satName, blue, [
+          [outX * 54, outY * 40 - 8],
+          [0, -50], [58, -22], [-58, -22], [60, 10], [-60, 10], [0, 50], [46, 30], [-46, 30]
+        ]);
       }
     }
 
@@ -564,16 +738,13 @@
           .addScaledVector(side, Math.sin(central) * Math.sin(i * rad)));
       }
       applyMask(s.lat, s.lon, s.elMin, s.h, maskLimit);
-      var key = [s.mode, s.h, s.lat, s.lon, s.followOrbit, s.raan, s.inc, s.followOrbit ? "" : s.el, s.satLon].join("/");
-      if (frameKey !== key) {
+      var key = [s.mode, s.h, s.lat, s.lon, s.followOrbit, s.raan, s.inc, s.followOrbit ? "" : s.el, s.satLon, w, h].join("/");
+      if ((frameKey !== key || !(w > 2 && h > 2)) && w > 2 && h > 2) {
         frameKey = key;
         fit();
       }
-      orbit = null;
-      if (s.followOrbit) {
-        orbit = [];
-        for (var k = 0; k <= 360; k++) orbit.push(world(orbitPoint(s, k * rad)));
-      }
+      orbit = displayOrbit(linkOrbitEcef(s, pos, time), satTrue, sat, s.h > 8000);
+      if (s.h <= 5000) keepInFrame();
       values[0].textContent = elevation.toFixed(2) + "°";
       if (az == null || !isFinite(az)) values[1].textContent = assumed ? "assumed bearing" : "undefined";
       else values[1].textContent = (assumed ? "assumed " : "") + az.toFixed(1) + "°";
@@ -600,8 +771,8 @@
       footprint = null;
       orbit = (s.orbitEcef || []).map(world);
       applyMask(s.lat, s.lon, s.maskDeg, s.h, 0);
-      var key = ["scenario", s.h, s.lat, s.lon, s.inc, s.raan, s.maskDeg].join("/");
-      if (frameKey !== key) {
+      var key = ["scenario", s.h, s.lat, s.lon, s.inc, s.raan, s.maskDeg, w, h].join("/");
+      if ((frameKey !== key || !(w > 2 && h > 2)) && w > 2 && h > 2) {
         frameKey = key;
         fitOrbit();
       }
@@ -620,6 +791,9 @@
     function resize() { view.resize(); frameKey = null; if (state) { if (scenario) updateScenario(api._scenario); else update(state); } }
     controls.addEventListener("change", render);
     window.addEventListener("resize", resize);
+    if ("ResizeObserver" in window) new ResizeObserver(function () {
+      if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize();
+    }).observe(canvas);
 
     function tick(ts) {
       if (last != null && ts - last < 32) { raf = requestAnimationFrame(tick); return; }

@@ -439,6 +439,14 @@ check("link budget still hosts the Earth view", lbHtml.indexOf('id="earth"') >= 
 check("link budget keeps a WebGL fallback note", lbHtml.indexOf('id="earthFallback"') >= 0);
 check("shared Earth view draws the elevation mask cone",
   fs.readFileSync(path.join(root, "../js/earth-view.js"), "utf8").indexOf("elevationMaskCone") >= 0);
+var earthViewSrc = fs.readFileSync(path.join(root, "../js/earth-view.js"), "utf8");
+check("link-budget Earth view draws a GEO arc or LEO orbit",
+  earthViewSrc.indexOf("linkOrbitEcef") >= 0 && earthViewSrc.indexOf("sampleGeoArcEcef") >= 0);
+check("pass planner globe panel has play and time controls",
+  passHtml.indexOf('id="passGlobePlay"') >= 0 && passHtml.indexOf('id="passGlobeScrub"') >= 0);
+check("pass planner globe controls stay tied to the selected-pass clock",
+  fs.readFileSync(path.join(root, "../js/orbit-globe.js"), "utf8").indexOf("passGlobeScrub") >= 0 &&
+  fs.readFileSync(path.join(root, "../js/orbit-globe.js"), "utf8").indexOf("scrubPass") >= 0);
 
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);

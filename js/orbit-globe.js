@@ -75,7 +75,24 @@
       "    range " + state.range.toFixed(0) + " km";
   }
 
+  function syncPassControls() {
+    if (!root.PS || !root.PS.length) return;
+    var span = Math.max(1, root.PS[root.SEL] ? root.PS[root.SEL].dur : 1);
+    var t = root.passClock ? root.passClock.t : 0;
+    var playing = !!(root.passClock && root.passClock.playing);
+    if ($("passGlobeScrub")) {
+      $("passGlobeScrub").max = String(Math.round(span));
+      $("passGlobeScrub").value = String(Math.round(t));
+    }
+    if ($("passGlobeScrubRead") && $("passScrubRead")) {
+      $("passGlobeScrubRead").textContent = $("passScrubRead").textContent;
+    }
+    if ($("passGlobePlay")) $("passGlobePlay").textContent = playing ? "Pause" : "Play";
+    if ($("passGlobeSpeed") && $("passSpeed")) $("passGlobeSpeed").value = $("passSpeed").value;
+  }
+
   function syncPass() {
+    syncPassControls();
     if (!passView) return;
     var state = passPlannerState();
     if (state) passView.updateScenario(state);
@@ -141,6 +158,36 @@
     RFGlobeLoader.whenVisible(panel, function () {
       RFGlobeLoader.load().then(function () {
         passView = mountPanel("passGlobe", "passGlobeHud", "passGlobeReset", "passGlobeFallback");
+        var reduced = matchMedia("(prefers-reduced-motion: reduce)");
+        if ($("passGlobePlay")) {
+          $("passGlobePlay").hidden = reduced.matches;
+          $("passGlobePlay").addEventListener("click", function () {
+            if ($("passPlay")) $("passPlay").click();
+            syncPassControls();
+          });
+        }
+        if ($("passGlobeScrub")) $("passGlobeScrub").addEventListener("input", function () {
+          if ($("passScrub")) $("passScrub").value = this.value;
+          if (root.passClock) root.passClock.playing = false;
+          if ($("passPlay")) $("passPlay").textContent = "Play";
+          if (typeof root.scrubPass === "function") root.scrubPass();
+          else syncPass();
+        });
+        if ($("passGlobeSpeed")) $("passGlobeSpeed").addEventListener("input", function () {
+          if ($("passSpeed")) $("passSpeed").value = this.value;
+        });
+        if ($("passPlay")) $("passPlay").addEventListener("click", function () { syncPassControls(); });
+        if ($("passScrub")) $("passScrub").addEventListener("input", syncPassControls);
+        if ($("passSpeed")) $("passSpeed").addEventListener("input", syncPassControls);
+        if ($("sel")) $("sel").addEventListener("change", function () { syncPassControls(); });
+        reduced.addEventListener("change", function () {
+          if ($("passGlobePlay")) $("passGlobePlay").hidden = reduced.matches;
+          if (reduced.matches && root.passClock) {
+            root.passClock.playing = false;
+            if ($("passPlay")) $("passPlay").textContent = "Play";
+            syncPassControls();
+          }
+        });
         syncPass();
       }).catch(function () {
         var hud = $("passGlobeHud");
