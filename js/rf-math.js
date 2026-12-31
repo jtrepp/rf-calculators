@@ -424,17 +424,128 @@
     return c.k * Math.pow(rainRate, c.alpha);
   }
 
-  /* Approximate rain height (km). ITU-R P.839 style: 0 C isotherm + 0.36 km.
-     Isotherm height falls with latitude away from the tropics. Labeled approximate. */
-  function rainHeightKm(latDeg) {
-    var alat = Math.abs(latDeg);
-    var h0 = alat <= 23 ? 5.0 : Math.max(1.0, 5.0 - 0.075 * (alat - 23));
-    return h0 + 0.36;
+  var P839_ROWS = 121;
+  var P839_COLS = 241;
+  var P839_STEP = 1.5;
+  var p839Grid = null;
+
+  function parseP839Text(text) {
+    var rows = text.trim().split(/\r?\n/);
+    if (rows.length !== P839_ROWS) return null;
+    var grid = new Array(P839_ROWS * P839_COLS);
+    var r, c, cols;
+    for (r = 0; r < P839_ROWS; r++) {
+      cols = rows[r].trim().split(/\s+/);
+      if (cols.length !== P839_COLS) return null;
+      for (c = 0; c < P839_COLS; c++) grid[r * P839_COLS + c] = parseFloat(cols[c]);
+    }
+    return grid;
+  }
+
+  function loadP839Grid() {
+    if (p839Grid) return p839Grid;
+    if (typeof RF_P839_H0 !== "undefined" && RF_P839_H0 && RF_P839_H0.length === P839_ROWS * P839_COLS) {
+      p839Grid = RF_P839_H0;
+      return p839Grid;
+    }
+    if (typeof require === "function" && typeof __dirname === "string") {
+      try {
+        var fs = require("fs");
+        var path = require("path");
+        p839Grid = parseP839Text(fs.readFileSync(path.join(__dirname, "..", "data", "itu-r-p839-4-h0.txt"), "utf8"));
+      } catch (err) {
+        p839Grid = null;
+      }
+    }
+    return p839Grid;
+  }
+
+  function p839At(grid, row, col) {
+    return grid[row * P839_COLS + col];
+  }
+
+  /* ITU-R P.839-4 mean annual 0 °C isotherm height, bilinear interpolation
+     on the official 1.5° map. Longitude is east-positive and may be negative. */
+  function isothermHeightKm(latDeg, lonDeg) {
+    var grid = loadP839Grid();
+    if (!grid || !(latDeg >= -90 && latDeg <= 90) || !finite(lonDeg)) return NaN;
+    var lon = lonDeg % 360;
+    if (lon < 0) lon += 360;
+    var y = (90 - latDeg) / P839_STEP;
+    var x = lon / P839_STEP;
+    var r0 = Math.floor(y);
+    var c0 = Math.floor(x);
+    if (r0 >= P839_ROWS - 1) { r0 = P839_ROWS - 2; y = P839_ROWS - 1; }
+    if (c0 >= P839_COLS - 1) { c0 = P839_COLS - 2; x = P839_COLS - 1; }
+    var fy = y - r0;
+    var fx = x - c0;
+    var h00 = p839At(grid, r0, c0);
+    var h10 = p839At(grid, r0, c0 + 1);
+    var h01 = p839At(grid, r0 + 1, c0);
+    var h11 = p839At(grid, r0 + 1, c0 + 1);
+    return (1 - fy) * ((1 - fx) * h00 + fx * h10) + fy * ((1 - fx) * h01 + fx * h11);
+  }
+
+  /* ITU-R P.839-4 rain height: hR = h0 + 0.36 km.
+     h0 comes from the official digital map, interpolated by latitude and longitude. */
+  function rainHeightKm(latDeg, lonDeg) {
+    var h0 = isothermHeightKm(latDeg, lonDeg);
+    return finite(h0) ? h0 + 0.36 : NaN;
+  }
+
+  /* ITU-R P.618 sky noise. A is atmospheric attenuation in dB, excluding scintillation.
+     Tsky = Tmr (1 - 10^(-A/10)) + Tc 10^(-A/10). Default Tc is 2.73 K; P.618 writes 2.7 K. */
+  function skyNoiseK(attenDb, tmrK, tcK) {
+    if (!(attenDb >= 0) || !(tmrK > 0)) return NaN;
+    tcK = tcK == null ? 2.73 : tcK;
+    var trans = Math.pow(10, -attenDb / 10);
+    return tmrK * (1 - trans) + tcK * trans;
+  }
+
+  /* Rain cascade on a clear-sky brightness temperature:
+     T = Tclear * 10^(-A/10) + Tm * (1 - 10^(-A/10)).
+     A is rain attenuation only, so gaseous loss already inside Tclear is not counted twice. */
+  function skyNoiseAfterRainK(tClearK, rainAttenDb, tmrK) {
+    if (!(tClearK >= 0) || !(rainAttenDb >= 0) || !(tmrK > 0)) return NaN;
+    var trans = Math.pow(10, -rainAttenDb / 10);
+    return tClearK * trans + tmrK * (1 - trans);
+  }
+
+  /* Rain changes G/T through sky noise, not by subtracting the fade from antenna gain.
+     tsysClearK is the clear-sky system temperature at the antenna port.
+     spill is the fraction of the antenna temperature that sees ground rather than sky. */
+  function rainGt(opts) {
+    var gtClear = opts.gtClearDbK;
+    var tsysClear = opts.tsysClearK;
+    var tClear = opts.tClearK;
+    var rainDb = opts.rainAttenDb;
+    var tmr = opts.tmrK == null ? 275 : opts.tmrK;
+    var spill = opts.spill == null ? 0 : opts.spill;
+    if (!(tsysClear > 0) || !(spill >= 0 && spill < 1)) return null;
+    var tRain = skyNoiseAfterRainK(tClear, rainDb, tmr);
+    if (!finite(tRain)) return null;
+    var dTa = (1 - spill) * (tRain - tClear);
+    var tsysRain = tsysClear + dTa;
+    if (!(tsysRain > 0)) return null;
+    var penalty = 10 * Math.log10(tsysRain / tsysClear);
+    return {
+      tClearK: tClear,
+      tRainK: tRain,
+      tsysClearK: tsysClear,
+      tsysRainK: tsysRain,
+      gtClearDbK: gtClear,
+      gtRainDbK: gtClear - penalty,
+      penaltyDb: penalty
+    };
   }
 
   /* ITU-R P.618 rain attenuation exceeded for p percent of an average year.
-     opts: fGHz, elDeg, rainRate001 (mm/h), stationHeightKm, latDeg, pol, percent,
-     optional rainHeightKm. Returns attenuation in dB. */
+     The slant-path method is stated for frequencies up to 55 GHz. Above that
+     the function returns NaN. It does not clamp the frequency or substitute a
+     55 GHz result. P.838-3 specific attenuation remains available from 1 to 1000 GHz.
+     opts: fGHz, elDeg, rainRate001 (mm/h), stationHeightKm, latDeg, lonDeg, pol, percent,
+     optional rainHeightKm. Longitude is required unless rainHeightKm is supplied.
+     Returns attenuation in dB. */
   function rainAttenP618(opts) {
     var f = opts.fGHz;
     var el = opts.elDeg;
@@ -446,7 +557,8 @@
     if (R === 0) return 0;
     if (!(R > 0) || !(f >= 1 && f <= 55) || !(el > 0) || el > 90) return NaN;
     if (!(p >= 0.001 && p <= 5)) return NaN;
-    var hR = finite(opts.rainHeightKm) ? opts.rainHeightKm : rainHeightKm(lat);
+    var hR = finite(opts.rainHeightKm) ? opts.rainHeightKm : rainHeightKm(lat, opts.lonDeg);
+    if (!finite(hR)) return NaN;
     if (hR <= hs) return 0;
     var th = el * D2R;
     var Ls;
@@ -707,6 +819,183 @@
     return [x, y, z];
   }
 
+  /* Station position in an Earth-centred inertial frame, km.
+     Longitude is east-positive. At t = 0 the inertial longitude equals lonDeg. */
+  function stationEciKm(latDeg, lonDeg, tSec, radiusKm) {
+    var r = radiusKm == null ? RE : radiusKm;
+    var th = lonDeg * D2R + OMEGA_E * (tSec || 0);
+    var lat = latDeg * D2R;
+    return [r * Math.cos(lat) * Math.cos(th), r * Math.cos(lat) * Math.sin(th), r * Math.sin(lat)];
+  }
+
+  /* Ground-station velocity from Earth rotation, omega x r, km/s. */
+  function stationVelEciKmS(latDeg, lonDeg, tSec, radiusKm) {
+    var r = radiusKm == null ? RE : radiusKm;
+    var th = lonDeg * D2R + OMEGA_E * (tSec || 0);
+    var lat = latDeg * D2R;
+    var speed = OMEGA_E * r * Math.cos(lat);
+    return [-speed * Math.sin(th), speed * Math.cos(th), 0];
+  }
+
+  /* Circular-orbit position and velocity in the inertial frame, km and km/s. */
+  function circularOrbitStateEci(aKm, incRad, raanRad, uRad) {
+    var cO = Math.cos(raanRad), sO = Math.sin(raanRad);
+    var ci = Math.cos(incRad), si = Math.sin(incRad);
+    var cu = Math.cos(uRad), su = Math.sin(uRad);
+    var n = Math.sqrt(MU / (aKm * aKm * aKm));
+    var pos = [
+      aKm * (cO * cu - sO * su * ci),
+      aKm * (sO * cu + cO * su * ci),
+      aKm * (su * si)
+    ];
+    var vel = [
+      aKm * n * (-cO * su - sO * cu * ci),
+      aKm * n * (-sO * su + cO * cu * ci),
+      aKm * n * (cu * si)
+    ];
+    return { pos: pos, vel: vel, n: n };
+  }
+
+  function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function vecDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function vecNorm(a) { return Math.hypot(a[0], a[1], a[2]); }
+
+  /* Range rate from relative velocity in one inertial frame.
+     Positive means the range is opening. earthRotation false holds the station fixed. */
+  function leoRangeRateKmS(opts) {
+    var t = opts.tSec || 0;
+    var a = RE + opts.hKm;
+    var state = circularOrbitStateEci(a, opts.incDeg * D2R, opts.raanDeg * D2R, opts.u0Deg * D2R + stateN(a) * t);
+    var site = stationEciKm(opts.latDeg, opts.lonDeg, opts.earthRotation === false ? 0 : t, RE);
+    var siteVel = opts.earthRotation === false ? [0, 0, 0] : stationVelEciKmS(opts.latDeg, opts.lonDeg, t, RE);
+    var rho = vecSub(state.pos, site);
+    var range = vecNorm(rho);
+    if (!(range > 0)) return NaN;
+    return vecDot(vecSub(state.vel, siteVel), rho) / range;
+  }
+  function stateN(aKm) { return Math.sqrt(MU / (aKm * aKm * aKm)); }
+
+  function leoLookAt(opts, tSec) {
+    var a = RE + opts.hKm;
+    var state = circularOrbitStateEci(a, opts.incDeg * D2R, opts.raanDeg * D2R, opts.u0Deg * D2R + stateN(a) * tSec);
+    var site = stationEciKm(opts.latDeg, opts.lonDeg, opts.earthRotation === false ? 0 : tSec, RE);
+    var rho = vecSub(state.pos, site);
+    var range = vecNorm(rho);
+    var up = stationEciKm(opts.latDeg, opts.lonDeg, opts.earthRotation === false ? 0 : tSec, 1);
+    var el = Math.asin(clamp(vecDot(rho, up) / range, -1, 1)) * R2D;
+    return { el: el, range: range, pos: state.pos, vel: state.vel, site: site };
+  }
+
+  function satelliteLonDeg(pos) {
+    return Math.atan2(pos[1], pos[0]) * R2D;
+  }
+
+  /* Build one LEO pass whose peak elevation matches emaxDeg, including Earth rotation.
+     direction: "ascending" or "descending". Returns null if that peak elevation is unreachable. */
+  function leoDopplerPass(opts) {
+    var h = opts.hKm;
+    var lat = opts.latDeg;
+    var inc = opts.incDeg;
+    var emax = opts.emaxDeg;
+    var mask = opts.maskDeg;
+    var lon = opts.lonDeg == null ? 0 : opts.lonDeg;
+    var ascending = opts.direction !== "descending";
+    var rotate = opts.earthRotation !== false;
+    if (!(h > 0) || !(emax > mask) || !(mask > 0) || emax > 90) return null;
+    if (!(inc >= 0 && inc <= 180) || !(lat >= -90 && lat <= 90)) return null;
+    var a = RE + h;
+    var n = stateN(a);
+    var incRad = inc * D2R;
+    var latRad = lat * D2R;
+    if (Math.abs(Math.sin(incRad)) < 1e-8) return null;
+    var s = Math.sin(latRad) / Math.sin(incRad);
+    if (Math.abs(s) > 1) return null;
+    var uCross = Math.asin(clamp(s, -1, 1));
+    if (!ascending) uCross = Math.PI - uCross;
+    var u0 = uCross * R2D;
+
+    function geometry(offsetDeg) {
+      var probe = {
+        hKm: h, latDeg: lat, lonDeg: lon, incDeg: inc, u0Deg: u0, raanDeg: 0,
+        earthRotation: rotate
+      };
+      var sat0 = circularOrbitStateEci(a, incRad, 0, uCross).pos;
+      var satLon = satelliteLonDeg(sat0);
+      probe.raanDeg = lon + offsetDeg - satLon;
+      return probe;
+    }
+
+    function peakOf(offsetDeg) {
+      var g = geometry(offsetDeg);
+      var best = -90, bestT = 0, t, look;
+      var span = Math.PI / n;
+      for (t = -span; t <= span; t += 5) {
+        look = leoLookAt(g, t);
+        if (look.el > best) { best = look.el; bestT = t; }
+      }
+      for (t = bestT - 5; t <= bestT + 5; t += 0.25) {
+        look = leoLookAt(g, t);
+        if (look.el > best) { best = look.el; bestT = t; }
+      }
+      return { el: best, t: bestT, geom: g };
+    }
+
+    var overhead = peakOf(0);
+    if (!(overhead.el + 0.05 >= emax)) return null;
+    var targetOffset = 0;
+    if (emax < overhead.el - 0.02) {
+      var lo = 0, hi = 1, guard = 0, mid, peak;
+      while (peakOf(hi).el > emax && hi < 80 && guard < 20) { hi *= 1.6; guard++; }
+      if (peakOf(hi).el > emax) return null;
+      for (guard = 0; guard < 40; guard++) {
+        mid = 0.5 * (lo + hi);
+        peak = peakOf(mid);
+        if (peak.el > emax) lo = mid; else hi = mid;
+      }
+      targetOffset = 0.5 * (lo + hi);
+    }
+    var chosen = peakOf(targetOffset);
+    var g = chosen.geom;
+    var tPeak = chosen.t;
+
+    function elAt(t) { return leoLookAt(g, t).el; }
+    var tAos = tPeak, tLos = tPeak;
+    while (tAos > tPeak - Math.PI / n && elAt(tAos) >= mask) tAos -= 1;
+    while (tLos < tPeak + Math.PI / n && elAt(tLos) >= mask) tLos += 1;
+    if (!(elAt(tAos) < mask) || !(elAt(tLos) < mask)) return null;
+    var aos = bisect(function (t) { return elAt(t) - mask; }, tAos, tAos + 1);
+    var los = bisect(function (t) { return mask - elAt(t); }, tLos - 1, tLos);
+    if (aos == null || los == null) return null;
+
+    var samples = [];
+    var count = opts.samples == null ? 300 : opts.samples;
+    var i, t, look, rd, fd;
+    var fHz = opts.fHz;
+    for (i = 0; i <= count; i++) {
+      t = aos + (los - aos) * i / count;
+      look = leoLookAt(g, t);
+      rd = leoRangeRateKmS({
+        hKm: h, latDeg: lat, lonDeg: lon, incDeg: inc, raanDeg: g.raanDeg, u0Deg: g.u0Deg,
+        tSec: t, earthRotation: rotate
+      });
+      fd = finite(fHz) ? dopplerHz(fHz, rd) : NaN;
+      samples.push({ t: t - tPeak, tAbs: t, el: look.el, range: look.range, rangeRate: rd, dopplerHz: fd });
+    }
+    var siteSpeed = rotate ? vecNorm(stationVelEciKmS(lat, lon, 0, RE)) : 0;
+    return {
+      raanDeg: g.raanDeg,
+      u0Deg: g.u0Deg,
+      tPeak: tPeak,
+      peakEl: chosen.el,
+      aos: aos - tPeak,
+      los: los - tPeak,
+      duration: los - aos,
+      siteSpeedKmS: siteSpeed,
+      earthRotation: rotate,
+      samples: samples
+    };
+  }
+
   function lookFromSite(siteLat, siteLon, satEcef, re) {
     re = re == null ? RE : re;
     var site = ecef(siteLat, siteLon, re);
@@ -755,8 +1044,18 @@
     gratingLobeVisible: gratingLobeVisible,
     rainCoeffs: rainCoeffs,
     specificRainDbPerKm: specificRainDbPerKm,
+    isothermHeightKm: isothermHeightKm,
     rainHeightKm: rainHeightKm,
     rainAttenP618: rainAttenP618,
+    skyNoiseK: skyNoiseK,
+    skyNoiseAfterRainK: skyNoiseAfterRainK,
+    rainGt: rainGt,
+    stationEciKm: stationEciKm,
+    stationVelEciKmS: stationVelEciKmS,
+    circularOrbitStateEci: circularOrbitStateEci,
+    leoRangeRateKmS: leoRangeRateKmS,
+    leoLookAt: leoLookAt,
+    leoDopplerPass: leoDopplerPass,
     gaseousApprox: gaseousApprox,
     polLossLinearDb: polLossLinearDb,
     polLossCircularDb: polLossCircularDb,
