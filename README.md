@@ -4,6 +4,11 @@ Interactive browser calculators and simulators for satellite communications, ant
 
 **Live site:** https://jtrepp.github.io/rf-calculators/
 
+## Repository
+
+- Canonical repository: Cursor Origin, https://cursor.com/codebase/jt-repp/rf-calculators (clone: https://origin.cursor.com/jt-repp/rf-calculators.git).
+- GitHub, https://github.com/jtrepp/rf-calculators, is a mirror kept for public visibility and GitHub Pages hosting. Push changes to Origin, not to GitHub.
+
 ## Tools
 
 - [Satellite downlink budget](https://jtrepp.github.io/rf-calculators/link-budget.html) — geometry, free-space loss, gaseous and rain attenuation, MODCOD thresholds, optional bent-pipe C/N0, and a 3D Earth view.
@@ -30,7 +35,7 @@ Each page lists its equations, assumptions, and references. All calculations use
 node tests/run-tests.mjs
 ```
 
-GitHub Actions runs the same command on push and pull request.
+Origin CI (origin.ci.ts) and GitHub Actions both run the same command on push and pull request.
 
 ## Libraries
 
